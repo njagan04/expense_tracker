@@ -29,13 +29,14 @@ export function useFocusData<T>(load: () => Promise<T>, deps: unknown[] = []) {
 
 // Cranes behind a screen when switched on in Settings (re-read each time the screen is shown).
 // They only animate while their screen is the one in front; a touch nudges the nearby birds.
-function useCranes() {
+function useCranes(enabled: boolean) {
   const pond = useRef<PondHandle>(null);
   const [st, setSt] = useState({ on: false, focused: false });
   useFocusEffect(useCallback(() => {
+    if (!enabled) return;
     getPref('cranes').then((on) => setSt({ on, focused: true }));
     return () => setSt((p) => ({ ...p, focused: false }));
-  }, []));
+  }, [enabled]));
   return {
     layer: st.on ? <CranePond ref={pond} paused={!st.focused} /> : null,
     onTouchStart: st.on ? (e: { nativeEvent: { pageX: number; pageY: number } }) => pond.current?.scatter(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined,
@@ -43,8 +44,9 @@ function useCranes() {
 }
 
 // Tab screen: bold title + scrolling content.
-export function Screen({ title, eyebrow, left, right, children, refreshing, onRefresh }: {
+export function Screen({ title, eyebrow, left, right, children, refreshing, onRefresh, cranes: withCranes }: {
   title: string;
+  cranes?: boolean; // crane animation behind this screen (Home only)
   eyebrow?: string;
   left?: ReactNode;
   right?: ReactNode;
@@ -53,7 +55,7 @@ export function Screen({ title, eyebrow, left, right, children, refreshing, onRe
   onRefresh?: () => void;
 }) {
   const insets = useSafeAreaInsets();
-  const cranes = useCranes();
+  const cranes = useCranes(!!withCranes);
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={cranes.onTouchStart}>
       {cranes.layer}
@@ -101,10 +103,8 @@ export function ModalScreen({ title, onDone, doneLabel = 'Save', doneDisabled, c
   scrollRef?: RefObject<ScrollViewInstance | null>;
 }) {
   const insets = useSafeAreaInsets();
-  const cranes = useCranes();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={cranes.onTouchStart}>
-      {cranes.layer}
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={[s.navBar, { paddingTop: insets.top + 10 }]}>
         <IconButton icon="close" onPress={() => router.back()} />
         <Text style={s.navTitle} numberOfLines={1}>{title}</Text>

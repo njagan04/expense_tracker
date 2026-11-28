@@ -68,7 +68,7 @@ export default function Settings() {
       </Group>
 
       <Group title="Appearance">
-        <Row icon="sparkles" color={colors.violet} label="Crane animation" sub="Birds flying behind every screen" valueNode={toggle(cranes, setCranes)} last />
+        <Row icon="sparkles" color={colors.violet} label="Crane animation" sub="Birds flying behind the Home screen" valueNode={toggle(cranes, setCranes)} last />
       </Group>
 
       <Group title="Security" footer={lock ? undefined : 'Anyone holding your unlocked phone can open the app.'}>

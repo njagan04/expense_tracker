@@ -1,45 +1,51 @@
 import { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, type Entry, type Summary } from '../../lib/api';
-import { accountColor, colors, inr, monthKey, monthLabel } from '../../lib/util';
+import { accountColor, categoryStyle, colors, inr, monthKey, monthLabel, type IconName } from '../../lib/util';
 import { Donut, type Slice } from '../../components/Donut';
-import { Chips, EntryRow, Group, Screen, s, Segmented, useFocusData } from '../../components/ui';
+import { Chips, EntryRow, Group, Money, Screen, s, Segmented, Tile, useFocusData } from '../../components/ui';
 
 type Mode = 'month' | 'year';
-type Cat = { label: string; value: number; color: string; entries: Entry[] };
+type Cat = { label: string; value: number; color: string; icon: IconName; entries: Entry[] };
+type Pick = { cat: string } | 'rest' | null;
 
 // Slice colours in fixed order (checked for colour-blind separation on the dark card); the rest fold into grey.
 const SLICE_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181'];
 const REST_COLOR = '#5E5E6E';
-const PREVIEW = 8; // entries shown when a category opens, before "Show all"
+const PREVIEW = 6; // entries shown for a picked category before "Show all"
+
+const sumOf = (list: Entry[]) => list.reduce((a, e) => a + e.amount, 0);
+const groupBy = (list: Entry[], key: (e: Entry) => string) => {
+  const m = new Map<string, Entry[]>();
+  for (const e of list) m.set(key(e), [...(m.get(key(e)) ?? []), e]);
+  return [...m].map(([label, items]) => ({ label, items, value: sumOf(items) })).sort((a, b) => b.value - a.value);
+};
 
 // Income vs spending only: transfers move money between your own accounts, lending is tracked in People.
 function summarize(entries: Entry[]) {
-  const income = entries.filter((e) => e.type === 'income').reduce((a, e) => a + e.amount, 0);
+  const incomes = entries.filter((e) => e.type === 'income');
   const expenses = entries.filter((e) => e.type === 'expense');
-  const spent = expenses.reduce((a, e) => a + e.amount, 0);
-  const byCat = new Map<string, Entry[]>();
-  for (const e of expenses) {
-    const k = e.category ?? (e.person ? 'Sent to people' : 'Uncategorized');
-    byCat.set(k, [...(byCat.get(k) ?? []), e]);
-  }
-  const cats: Cat[] = [...byCat]
-    .map(([label, list]) => ({ label, entries: list, value: list.reduce((a, e) => a + e.amount, 0) }))
-    .sort((a, b) => b.value - a.value)
-    .map((c, i) => ({ ...c, color: SLICE_COLORS[i] ?? REST_COLOR }));
+  const income = sumOf(incomes), spent = sumOf(expenses);
+  const cats: Cat[] = groupBy(expenses, (e) => e.category ?? (e.person ? 'Sent to people' : 'Uncategorized')).map((g, i) => ({
+    label: g.label, value: g.value, entries: g.items,
+    color: SLICE_COLORS[i] ?? REST_COLOR,
+    icon: g.label === 'Sent to people' ? 'paper-plane' : categoryStyle(g.label).icon,
+  }));
   const slices: Slice[] = cats.slice(0, SLICE_COLORS.length).map(({ label, value, color }) => ({ label, value, color }));
   const rest = cats.slice(SLICE_COLORS.length).reduce((a, c) => a + c.value, 0);
-  if (rest > 0) slices.push({ label: `Rest (${cats.length - SLICE_COLORS.length})`, value: rest, color: REST_COLOR });
+  if (rest > 0) slices.push({ label: 'Rest', value: rest, color: REST_COLOR });
+  // Where money came from: the person who sent it, else the note (Salary, Rapido…).
+  const sources = groupBy(incomes, (e) => e.person ?? e.category ?? e.note ?? 'Other');
   const biggest = [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 3);
-  return { income, spent, saved: income - spent, cats, slices, biggest };
+  return { income, spent, saved: income - spent, cats, slices, rest, sources, biggest, people: new Set(incomes.filter((e) => e.person).map((e) => e.person)) };
 }
 
 export default function Insights() {
   const [mode, setMode] = useState<Mode>('month');
   const [cursor, setCursor] = useState(() => new Date());
-  const [account, setAccount] = useState<number>(0); // 0 = all accounts
-  const [open, setOpen] = useState<string | null>(null); // expanded category
+  const [account, setAccount] = useState(0); // 0 = all accounts
+  const [pick, setPick] = useState<Pick>(null);
   const [showAll, setShowAll] = useState(false);
   // ponytail: loads every entry and totals on the phone; fine for a personal tracker, move to SQL if it reaches many thousands.
   const { data, refreshing, reload } = useFocusData(() =>
@@ -53,15 +59,17 @@ export default function Insights() {
   const now = new Date();
   const y = cursor.getFullYear();
   const key = mode === 'month' ? monthKey(cursor) : String(y);
-  const prevKey = mode === 'month' ? monthKey(new Date(y, cursor.getMonth() - 1, 1)) : String(y - 1);
-  const prevName = mode === 'month' ? monthLabel(new Date(y, cursor.getMonth() - 1, 1)).split(' ')[0] : String(y - 1);
+  const prevDate = new Date(y, cursor.getMonth() - 1, 1);
+  const prevKey = mode === 'month' ? monthKey(prevDate) : String(y - 1);
+  const prevName = mode === 'month' ? monthLabel(prevDate).split(' ')[0] : String(y - 1);
   const atCurrent = mode === 'month' ? key === monthKey(now) : y === now.getFullYear();
   const inPeriod = (list: Entry[], k: string) => list.filter((e) => e.date.startsWith(k));
   const of = (k: string) => summarize(inPeriod(scoped, k));
   const cur = of(key);
   const prev = of(prevKey);
+  const hasPrev = inPeriod(scoped, prevKey).length > 0;
 
-  const reset = () => { setOpen(null); setShowAll(false); };
+  const reset = () => { setPick(null); setShowAll(false); };
   const go = (n: number) => {
     reset();
     setCursor((d) => (mode === 'month' ? new Date(d.getFullYear(), d.getMonth() + n, 1) : new Date(d.getFullYear() + n, 0, 1)));
@@ -73,20 +81,23 @@ export default function Insights() {
     ? (atCurrent ? now.getDate() : new Date(y, cursor.getMonth() + 1, 0).getDate())
     : (atCurrent ? Math.ceil((now.getTime() - new Date(y, 0, 1).getTime()) / 86_400_000) : 365);
   const savedPct = cur.income > 0 ? Math.round((cur.saved / cur.income) * 100) : null;
-  const spentChange = prev.spent > 0 ? Math.round(((cur.spent - prev.spent) / prev.spent) * 100) : null;
+  const change = hasPrev && prev.spent > 0 ? Math.round(((cur.spent - prev.spent) / prev.spent) * 100) : null;
 
-  // Donut highlight follows the open category (categories past the top five light up "Rest").
-  const openIdx = open == null ? -1 : cur.cats.findIndex((c) => c.label === open);
-  const picked = openIdx < 0 ? null : Math.min(openIdx, cur.slices.length - 1);
-  const sel = picked != null ? cur.slices[picked] : null;
+  // One selection drives the donut highlight, the list highlight and the entries card.
+  const picked = pick && pick !== 'rest' ? cur.cats.find((c) => c.label === pick.cat) ?? null : null;
+  const pickedIdx = pick === 'rest' ? cur.slices.length - 1 : picked ? Math.min(cur.cats.indexOf(picked), SLICE_COLORS.length) : null;
+  const choose = (p: Pick) => { setPick(p); setShowAll(false); };
+  const onSlice = (i: number | null) => choose(i == null ? null : cur.slices[i].label === 'Rest' && i >= SLICE_COLORS.length ? 'rest' : { cat: cur.cats[i].label });
+  const center = picked ? { top: picked.label, bottom: inr(picked.value) }
+    : pick === 'rest' ? { top: `${cur.cats.length - SLICE_COLORS.length} smaller`, bottom: inr(cur.rest) }
+    : { top: 'Total spent', bottom: inr(cur.spent) };
 
   // Per account: what went out of it and came into it this period, biggest spender first.
   const periodAll = inPeriod(all, key);
   const byAccount = accounts
     .map((a) => {
       const mine = periodAll.filter((e) => e.account_id === a.id);
-      const sum = (t: Entry['type']) => mine.filter((e) => e.type === t).reduce((x, e) => x + e.amount, 0);
-      return { ...a, spent: sum('expense'), received: sum('income') };
+      return { ...a, spent: sumOf(mine.filter((e) => e.type === 'expense')), received: sumOf(mine.filter((e) => e.type === 'income')) };
     })
     .filter((a) => a.spent || a.received)
     .sort((a, b) => b.spent - a.spent);
@@ -100,9 +111,11 @@ export default function Insights() {
       }).reverse()
     : [];
 
+  const shownEntries = picked ? (showAll ? picked.entries : picked.entries.slice(0, PREVIEW)) : [];
+
   return (
     <Screen title="Insights" refreshing={refreshing} onRefresh={reload}>
-      <View style={{ gap: 16 }}>
+      <View style={{ gap: 14 }}>
         <Segmented<Mode> options={[{ value: 'month', label: 'Monthly' }, { value: 'year', label: 'Yearly' }]} value={mode} onChange={(m) => { setMode(m); setCursor(new Date()); reset(); }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 36 }}>
           <Pressable onPress={() => go(-1)} hitSlop={14}><Ionicons name="chevron-back" size={22} color={colors.accent} /></Pressable>
@@ -110,57 +123,55 @@ export default function Insights() {
           <Pressable onPress={() => go(1)} hitSlop={14} disabled={atCurrent}><Ionicons name="chevron-forward" size={22} color={atCurrent ? colors.faint : colors.accent} /></Pressable>
         </View>
         {accounts.length > 1 && (
-          <Chips<number>
-            options={[{ value: 0, label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]}
-            value={account}
-            onChange={(v) => { setAccount(v); reset(); }}
-          />
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ paddingHorizontal: 16 }}>
+            <Chips<number>
+              options={[{ value: 0, label: 'All accounts' }, ...accounts.map((a) => ({ value: a.id, label: a.name }))]}
+              value={account}
+              onChange={(v) => { setAccount(v); reset(); }}
+            />
+          </ScrollView>
         )}
       </View>
 
-      {/* Summary: income, spent, saved in one card. */}
-      <View style={s.card}>
+      {/* The three numbers that matter, centred, with the takeaways underneath. */}
+      <View style={[s.card, { paddingVertical: 20 }]}>
         <View style={{ flexDirection: 'row' }}>
-          <Figure label={account ? 'Money in' : 'Income'} value={inr(cur.income)} color={colors.green} />
-          <Figure label="Spent" value={inr(cur.spent)} />
-          <Figure label={cur.saved >= 0 ? (account ? 'Left over' : 'Saved') : 'Overspent'} value={inr(Math.abs(cur.saved))} color={cur.saved >= 0 ? colors.accent : colors.red} />
+          <Figure label="Money in" value={cur.income} color={colors.green} />
+          <View style={{ width: 1, backgroundColor: colors.separator }} />
+          <Figure label="Spent" value={cur.spent} color={colors.red} />
+          <View style={{ width: 1, backgroundColor: colors.separator }} />
+          <Figure label={cur.saved >= 0 ? 'Left over' : 'Overspent'} value={Math.abs(cur.saved)} color={cur.saved >= 0 ? colors.text : colors.red} />
         </View>
-        <View style={{ height: 1, backgroundColor: colors.separator, marginVertical: 14 }} />
-        <Text style={{ color: colors.muted, fontSize: 13, lineHeight: 20 }}>
-          {savedPct !== null && <Text style={{ color: colors.text, fontWeight: '700' }}>{savedPct >= 0 ? `${savedPct}% saved` : `${-savedPct}% over income`}</Text>}
-          {savedPct !== null && '  ·  '}
-          Avg <Text style={{ color: colors.text, fontWeight: '700' }}>{inr(Math.round(cur.spent / Math.max(days, 1)))}</Text>/day
-          {spentChange !== null && '  ·  '}
-          {spentChange !== null && (
-            <Text style={{ color: spentChange > 0 ? colors.red : colors.green, fontWeight: '700' }}>
-              {spentChange > 0 ? '▲' : '▼'} {Math.abs(spentChange)}% spend vs {prevName}
-            </Text>
-          )}
-        </Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginTop: 18 }}>
+          {savedPct !== null && <Pill icon="leaf" text={savedPct >= 0 ? `${savedPct}% saved` : `${-savedPct}% over income`} color={savedPct >= 0 ? colors.green : colors.red} />}
+          <Pill icon="calendar-clear" text={`${inr(Math.round(cur.spent / Math.max(days, 1)))} a day`} />
+          {change !== null
+            ? <Pill icon={change > 0 ? 'trending-up' : 'trending-down'} text={`${Math.abs(change)}% ${change > 0 ? 'more' : 'less'} than ${prevName}`} color={change > 0 ? colors.red : colors.green} />
+            : <Pill icon="time" text={`No ${prevName} data to compare`} />}
+        </View>
       </View>
 
-      {/* Bank by bank: where the money went out from. Tap one to look at just that account. */}
+      {/* Bank by bank. Tap one to look at just that account. */}
       {!account && byAccount.length > 0 && (
-        <Group title="By account" footer="Tap an account to see only its spending.">
+        <Group title="By account">
           {byAccount.map((a, i) => {
             const c = accountColor(a.id);
             return (
-              <Pressable key={a.id} onPress={() => { setAccount(a.id); reset(); }} style={({ pressed }) => [s.row, { minHeight: 64 }, pressed && { backgroundColor: colors.pressed }]}>
-                <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: c + '26', alignItems: 'center', justifyContent: 'center' }}>
-                  <Text style={{ color: c, fontWeight: '800', fontSize: 15 }}>{a.name[0]?.toUpperCase()}</Text>
+              <Pressable key={a.id} onPress={() => { setAccount(a.id); reset(); }} style={({ pressed }) => [s.row, { minHeight: 70 }, pressed && { backgroundColor: colors.pressed }]}>
+                <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: c + '26', alignItems: 'center', justifyContent: 'center' }}>
+                  <Text style={{ color: c, fontWeight: '800', fontSize: 16 }}>{a.name[0]?.toUpperCase()}</Text>
                 </View>
-                <View style={[s.rowBody, { paddingVertical: 12, gap: 7 }, i < byAccount.length - 1 && s.rowSeparator]}>
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-                    <Text style={[s.rowLabel, { flex: 1, fontWeight: '600' }]} numberOfLines={1}>{a.name}</Text>
-                    <Text style={[s.amount, { fontSize: 15, color: a.spent ? colors.red : colors.muted }]}>{inr(a.spent)}</Text>
+                <View style={[s.rowBody, { paddingVertical: 13, gap: 8 }, i < byAccount.length - 1 && s.rowSeparator]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Text style={[s.rowLabel, { flex: 1, fontWeight: '700' }]} numberOfLines={1}>{a.name}</Text>
+                    <Money value={a.spent} size={15.5} color={a.spent ? colors.red : colors.muted} />
                   </View>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <View style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: colors.elevated, overflow: 'hidden' }}>
-                      <View style={{ width: `${(a.spent / maxSpent) * 100}%`, height: '100%', borderRadius: 3, backgroundColor: c }} />
-                    </View>
-                    <Text style={{ color: colors.muted, fontSize: 12 }}>
-                      {cur.spent ? `${Math.round((a.spent / cur.spent) * 100)}%` : ''}{a.received ? `  ·  in ${inr(a.received)}` : ''}
-                    </Text>
+                  <View style={{ height: 5, borderRadius: 3, backgroundColor: colors.elevated, overflow: 'hidden' }}>
+                    <View style={{ width: `${(a.spent / maxSpent) * 100}%`, height: '100%', borderRadius: 3, backgroundColor: c }} />
+                  </View>
+                  <View style={{ flexDirection: 'row' }}>
+                    <Text style={{ flex: 1, color: colors.muted, fontSize: 12 }}>{cur.spent ? `${Math.round((a.spent / cur.spent) * 100)}% of all spending` : 'No spending'}</Text>
+                    {a.received > 0 && <Text style={{ color: colors.green, fontSize: 12, fontWeight: '600' }}>Received {inr(a.received)}</Text>}
                   </View>
                 </View>
               </Pressable>
@@ -169,46 +180,49 @@ export default function Insights() {
         </Group>
       )}
 
-      {/* Spending by category: tap a category to open its entries. */}
-      <Group title={accountName ? `Spending from ${accountName}` : 'Spending by category'} footer={cur.cats.length ? 'Tap a category to see its entries.' : undefined}>
+      {/* Where the money came from. */}
+      {cur.sources.length > 0 && (
+        <Group title="Money in">
+          {cur.sources.map((src, i) => {
+            const fromPerson = cur.people.has(src.label);
+            const st = fromPerson ? { icon: 'person' as IconName, color: colors.violet } : { icon: 'arrow-down' as IconName, color: colors.green };
+            return (
+              <View key={src.label} style={[s.row, { minHeight: 56 }]}>
+                <Tile icon={st.icon} color={st.color} size={38} />
+                <View style={[s.rowBody, i < cur.sources.length - 1 && s.rowSeparator]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[s.rowLabel, { fontWeight: '600' }]} numberOfLines={1}>{fromPerson ? `From ${src.label}` : src.label}</Text>
+                    <Text style={s.rowSub}>{src.items.length === 1 ? '1 entry' : `${src.items.length} entries`}</Text>
+                  </View>
+                  <Money value={src.value} size={15.5} color={colors.green} />
+                </View>
+              </View>
+            );
+          })}
+        </Group>
+      )}
+
+      {/* Spending by category: tap a slice or a row to see its entries. */}
+      <Group title={accountName ? `Spending from ${accountName}` : 'Spending by category'}>
         {!cur.cats.length ? (
           <Text style={{ color: colors.muted, padding: 24, textAlign: 'center' }}>No spending in {label}{accountName ? ` from ${accountName}` : ''}.</Text>
         ) : (
-          <View style={{ paddingTop: 20, gap: 18 }}>
-            <Donut
-              slices={cur.slices}
-              selected={picked}
-              center={sel && open ? { top: open, bottom: inr(cur.cats[openIdx].value) } : { top: 'Total spent', bottom: inr(cur.spent) }}
-            />
-            <View>
+          <View style={{ paddingTop: 22 }}>
+            <Donut slices={cur.slices} selected={pickedIdx} center={center} onSelect={onSlice} />
+            <View style={{ marginTop: 18 }}>
               {cur.cats.map((c, i) => {
-                const on = open === c.label;
-                const list = on ? (showAll ? c.entries : c.entries.slice(0, PREVIEW)) : [];
+                const on = picked === c || (pick === 'rest' && i >= SLICE_COLORS.length);
                 return (
-                  <View key={c.label}>
-                    <Pressable onPress={() => { setOpen(on ? null : c.label); setShowAll(false); }} style={({ pressed }) => [s.row, { minHeight: 50 }, (on || pressed) && { backgroundColor: colors.pressed }]}>
-                      <View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: c.color }} />
-                      <View style={[s.rowBody, (on || i < cur.cats.length - 1) && s.rowSeparator]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[s.rowLabel, { fontWeight: on ? '700' : '500' }]} numberOfLines={1}>{c.label}</Text>
-                          <Text style={{ color: colors.muted, fontSize: 12 }}>{c.entries.length} {c.entries.length === 1 ? 'entry' : 'entries'}</Text>
-                        </View>
-                        <Text style={[s.amount, { fontSize: 15 }]}>{inr(c.value)}</Text>
-                        <Text style={{ color: colors.muted, fontSize: 13, width: 40, textAlign: 'right' }}>{Math.round((c.value / cur.spent) * 100)}%</Text>
-                        <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
+                  <Pressable key={c.label} onPress={() => choose(picked === c ? null : { cat: c.label })} style={({ pressed }) => [s.row, { minHeight: 56 }, (on || pressed) && { backgroundColor: colors.pressed }]}>
+                    <Tile icon={c.icon} color={c.color} size={38} />
+                    <View style={[s.rowBody, i < cur.cats.length - 1 && s.rowSeparator]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[s.rowLabel, { fontWeight: on ? '700' : '600' }]} numberOfLines={1}>{c.label}</Text>
+                        <Text style={s.rowSub}>{c.entries.length === 1 ? '1 entry' : `${c.entries.length} entries`} · {Math.round((c.value / cur.spent) * 100)}%</Text>
                       </View>
-                    </Pressable>
-                    {on && (
-                      <View style={{ backgroundColor: 'rgba(255,255,255,0.025)' }}>
-                        {list.map((e, j) => <EntryRow key={e.id} e={e} last={j === list.length - 1 && c.entries.length <= PREVIEW} showDate />)}
-                        {c.entries.length > PREVIEW && (
-                          <Pressable onPress={() => setShowAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 13, alignItems: 'center' }, pressed && { opacity: 0.6 }]}>
-                            <Text style={{ color: colors.accent, fontWeight: '600' }}>{showAll ? 'Show less' : `Show all ${c.entries.length}`}</Text>
-                          </Pressable>
-                        )}
-                      </View>
-                    )}
-                  </View>
+                      <Money value={c.value} size={15.5} />
+                    </View>
+                  </Pressable>
                 );
               })}
             </View>
@@ -216,11 +230,23 @@ export default function Insights() {
         )}
       </Group>
 
+      {/* Entries of the picked category, in their own card. */}
+      {picked && (
+        <Group title={`${picked.label} · ${picked.entries.length === 1 ? '1 entry' : `${picked.entries.length} entries`}`}>
+          {shownEntries.map((e, i) => <EntryRow key={e.id} e={e} showDate last={i === shownEntries.length - 1 && picked.entries.length <= PREVIEW} />)}
+          {picked.entries.length > PREVIEW && (
+            <Pressable onPress={() => setShowAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 14, alignItems: 'center' }, pressed && { opacity: 0.6 }]}>
+              <Text style={{ color: colors.accent, fontWeight: '700' }}>{showAll ? 'Show less' : `Show all ${picked.entries.length}`}</Text>
+            </Pressable>
+          )}
+        </Group>
+      )}
+
       {mode === 'year' && (
-        <Group title="Month by month" footer="Tap a month to open it.">
+        <Group title="Month by month">
           <View style={[s.row, { minHeight: 36 }]}>
             <View style={[s.rowBody, s.rowSeparator, { paddingVertical: 9 }]}>
-              {['Month', account ? 'In' : 'Income', 'Spent', account ? 'Left' : 'Saved'].map((h, i) => (
+              {['Month', 'In', 'Spent', 'Left'].map((h, i) => (
                 <Text key={h} style={{ flex: i === 0 ? 0.7 : 1, textAlign: i === 0 ? 'left' : 'right', color: colors.muted, fontSize: 12, fontWeight: '700' }}>{h}</Text>
               ))}
             </View>
@@ -229,9 +255,9 @@ export default function Insights() {
             <Pressable key={r.k} onPress={() => { setMode('month'); setCursor(new Date(r.k + '-01T00:00:00')); reset(); }} style={({ pressed }) => [s.row, { minHeight: 46 }, pressed && { backgroundColor: colors.pressed }]}>
               <View style={[s.rowBody, i < yearRows.length - 1 && s.rowSeparator]}>
                 <Text style={{ flex: 0.7, color: colors.text, fontWeight: '600' }}>{monthLabel(new Date(r.k + '-01T00:00:00')).slice(0, 3)}</Text>
-                <Num v={r.income} />
-                <Num v={r.spent} />
-                <Num v={r.saved} color={r.saved < 0 ? colors.red : r.saved > 0 ? colors.green : colors.muted} />
+                <Num v={r.income} color={r.income ? colors.green : colors.muted} />
+                <Num v={r.spent} color={r.spent ? colors.red : colors.muted} />
+                <Num v={r.saved} color={r.saved < 0 ? colors.red : r.saved > 0 ? colors.text : colors.muted} />
               </View>
             </Pressable>
           ))}
@@ -247,15 +273,24 @@ export default function Insights() {
   );
 }
 
-function Figure({ label, value, color = colors.text }: { label: string; value: string; color?: string }) {
+function Figure({ label, value, color }: { label: string; value: number; color: string }) {
   return (
-    <View style={{ flex: 1 }}>
-      <Text style={{ color: colors.muted, fontSize: 12.5, fontWeight: '600' }}>{label}</Text>
-      <Text style={{ color, fontSize: 17, fontWeight: '800', marginTop: 4, fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+    <View style={{ flex: 1, alignItems: 'center', gap: 6, paddingHorizontal: 4 }}>
+      <Text style={{ color: colors.muted, fontSize: 11.5, fontWeight: '700', letterSpacing: 0.6 }}>{label.toUpperCase()}</Text>
+      <Money value={value} size={18} color={color} />
+    </View>
+  );
+}
+
+function Pill({ icon, text, color = colors.muted }: { icon: IconName; text: string; color?: string }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.elevated }}>
+      <Ionicons name={icon} size={13} color={color} />
+      <Text style={{ color: colors.text, fontSize: 12.5, fontWeight: '600' }}>{text}</Text>
     </View>
   );
 }
 
 function Num({ v, color = colors.text }: { v: number; color?: string }) {
-  return <Text style={{ flex: 1, textAlign: 'right', color, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>{v ? inr(Math.round(v)).replace('₹', '') : '—'}</Text>;
+  return <Text style={{ flex: 1, textAlign: 'right', color, fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] }} numberOfLines={1} adjustsFontSizeToFit>{v ? inr(Math.round(Math.abs(v))).replace('₹', '') : '—'}</Text>;
 }

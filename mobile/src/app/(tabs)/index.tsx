@@ -49,6 +49,7 @@ export default function Home() {
     <Screen
       title={userName()}
       eyebrow={greeting()}
+      cranes
       refreshing={refreshing}
       onRefresh={reload}
       left={
