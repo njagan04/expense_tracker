@@ -1,4 +1,5 @@
-import { verifyToken } from './crypto.ts';
+import { passwordStamp, verifyToken } from './crypto.ts';
+import { db } from './db.ts';
 
 export class HttpError extends Error {
   status: number;
@@ -19,10 +20,12 @@ type Handler<C> = (req: Request, ctx: C, user: number) => Promise<Response>;
 export function route<C>(fn: Handler<C>, { isPublic = false } = {}): (req: Request, ctx: C) => Promise<Response> {
   return async (req, ctx) => {
     try {
-      const token = req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
-      const user = verifyToken(token);
-      if (!isPublic && !user) return Response.json({ error: 'unauthorized' }, { status: 401 });
-      return await fn(req, ctx, user);
+      if (isPublic) return await fn(req, ctx, 0);
+      const t = verifyToken(req.headers.get('authorization')?.replace(/^Bearer /, '') ?? '');
+      // The token must match the user's current password, so a password change (or a deleted user) ends old sessions.
+      const [u] = t ? await db()`select password_hash from users where id = ${t.uid}` : [];
+      if (!t || !u || passwordStamp(u.password_hash) !== t.stamp) return Response.json({ error: 'unauthorized' }, { status: 401 });
+      return await fn(req, ctx, t.uid);
     } catch (e: any) {
       if (e instanceof HttpError) return Response.json({ error: e.message }, { status: e.status });
       // Postgres FK / check / unique violations = bad input, not a crash.

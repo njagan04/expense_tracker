@@ -62,6 +62,12 @@ export async function login(path: '/login' | '/signup', body: Record<string, str
   await SecureStore.setItemAsync(USERNAME_KEY, username);
 }
 
+// After a password change the server issues a new token (the old one stops working).
+export async function saveToken(t: string) {
+  token = t;
+  await SecureStore.setItemAsync(TOKEN_KEY, t);
+}
+
 export async function logout() {
   token = null;
   await SecureStore.deleteItemAsync(TOKEN_KEY);

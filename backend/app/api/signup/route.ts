@@ -25,12 +25,13 @@ export const POST = route(async (req) => {
   if (!/^[a-z0-9_.]{3,20}$/.test(username)) bad('username: 3-20 letters, numbers, _ or .');
   if (typeof b.password !== 'string' || b.password.length < 8) bad('password must be at least 8 characters');
 
+  const hash = hashPassword(b.password);
   const [user] = await db()`
-    insert into users (username, name, password_hash) values (${username}, ${name}, ${hashPassword(b.password)})
+    insert into users (username, name, password_hash) values (${username}, ${name}, ${hash})
     on conflict (username) do nothing returning id`;
   if (!user) throw new HttpError(409, 'that username is taken');
 
   await db()`insert into categories (user_id, name) select ${user.id}, unnest(${CATEGORIES}::text[])`;
   await db()`insert into accounts (user_id, name) values (${user.id}, 'Cash')`;
-  return Response.json({ token: createToken(user.id), name }, { status: 201 });
+  return Response.json({ token: createToken(user.id, hash), name }, { status: 201 });
 }, { isPublic: true });

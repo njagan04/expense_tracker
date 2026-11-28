@@ -1,6 +1,6 @@
 import { route, readJson, bad, HttpError } from '../../../lib/api.ts';
 import { checkLimit, recordAttempt } from '../../../lib/auth.ts';
-import { hashPassword, verifyPassword } from '../../../lib/crypto.ts';
+import { createToken, hashPassword, verifyPassword } from '../../../lib/crypto.ts';
 import { db } from '../../../lib/db.ts';
 
 // POST { current, password }  -> change your own password (needs the current one).
@@ -15,6 +15,8 @@ export const POST = route(async (req, _ctx, user) => {
   await recordAttempt(u.username, ok);
   if (!ok) throw new HttpError(403, 'current password is wrong'); // not 401: that would log the app out
 
-  await db()`update users set password_hash = ${hashPassword(b.password)} where id = ${user}`;
-  return Response.json({ ok: true });
+  const hash = hashPassword(b.password);
+  await db()`update users set password_hash = ${hash} where id = ${user}`;
+  // Other devices are logged out (their token no longer matches); this one gets a fresh token.
+  return Response.json({ token: createToken(user, hash) });
 });

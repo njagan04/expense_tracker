@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
-import { api } from '../lib/api';
+import { api, saveToken } from '../lib/api';
 import { colors, showError } from '../lib/util';
 import { Group, ModalScreen, s } from '../components/ui';
 
@@ -17,8 +17,9 @@ export default function PasswordScreen() {
     if (next !== again) return Alert.alert('The new passwords do not match');
     setBusy(true);
     try {
-      await api('/password', 'POST', { current, password: next });
-      Alert.alert('Password changed', 'Use the new password next time you log in.');
+      const { token } = await api<{ token: string }>('/password', 'POST', { current, password: next });
+      await saveToken(token);
+      Alert.alert('Password changed', 'Other phones logged in to your account have been logged out.');
       router.back();
     } catch (e) {
       showError(e);

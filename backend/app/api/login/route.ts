@@ -14,5 +14,5 @@ export const POST = route(async (req) => {
   await recordAttempt(username, ok);
 
   if (!ok) throw new HttpError(401, 'wrong username or password');
-  return Response.json({ token: createToken(user.id), name: user.name });
+  return Response.json({ token: createToken(user.id, user.password_hash), name: user.name });
 }, { isPublic: true });

@@ -44,21 +44,25 @@ export function verifyPassword(password: string, stored: string): boolean {
   return timingSafeEqual(actual, expected);
 }
 
-// --- Session token: "userId.expiry.hmac". Rotate SESSION_SECRET to log out every device. ---
+// --- Session token: "userId.stamp.expiry.hmac". Rotate SESSION_SECRET to log out every device. ---
+// `stamp` is derived from the user's password hash, so changing the password logs out every other device.
 
-const TOKEN_DAYS = 365; // stay logged in for a year; Log out ends it sooner
+const TOKEN_DAYS = 365; // stay logged in for a year; Log out or a password change ends it sooner
 
 const sign = (body: string) => createHmac('sha256', secret('SESSION_SECRET')).update(body).digest('base64url');
 
-export function createToken(userId: number, now = Date.now()): string {
-  const body = `${userId}.${now + TOKEN_DAYS * 86_400_000}`;
+export const passwordStamp = (passwordHash: string) => sign('pw:' + passwordHash).slice(0, 12);
+
+export function createToken(userId: number, passwordHash: string, now = Date.now()): string {
+  const body = `${userId}.${passwordStamp(passwordHash)}.${now + TOKEN_DAYS * 86_400_000}`;
   return `${body}.${sign(body)}`;
 }
 
-// Returns the user id, or 0 when the token is missing, forged or expired.
-export function verifyToken(token: string, now = Date.now()): number {
-  const [uid, exp, sig] = token.split('.');
-  if (!uid || !exp || !sig || !(Number(exp) > now)) return 0;
-  const a = Buffer.from(sig), b = Buffer.from(sign(`${uid}.${exp}`));
-  return a.length === b.length && timingSafeEqual(a, b) ? Number(uid) : 0;
+// Returns the user id and password stamp, or null when the token is missing, forged or expired.
+// The caller still checks the stamp against the user's current password hash.
+export function verifyToken(token: string, now = Date.now()): { uid: number; stamp: string } | null {
+  const [uid, stamp, exp, sig] = token.split('.');
+  if (!uid || !stamp || !exp || !sig || !(Number(exp) > now)) return null;
+  const a = Buffer.from(sig), b = Buffer.from(sign(`${uid}.${stamp}.${exp}`));
+  return a.length === b.length && timingSafeEqual(a, b) ? { uid: Number(uid), stamp } : null;
 }

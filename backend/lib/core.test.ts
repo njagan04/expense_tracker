@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto';
 process.env.ENCRYPTION_KEY = randomBytes(32).toString('base64');
 process.env.SESSION_SECRET = randomBytes(32).toString('base64');
 
-const { encrypt, decrypt, lookupHash, hashPassword, verifyPassword, createToken, verifyToken } = await import('./crypto.ts');
+const { encrypt, decrypt, lookupHash, hashPassword, verifyPassword, createToken, verifyToken, passwordStamp } = await import('./crypto.ts');
 const { toPaise } = await import('./api.ts');
 const { parseEntry, monthRange } = await import('./entries.ts');
 
@@ -22,12 +22,14 @@ test('password + token', () => {
   const h = hashPassword('correct horse battery');
   assert.ok(verifyPassword('correct horse battery', h));
   assert.ok(!verifyPassword('wrong', h));
-  const t = createToken(7, 0);
-  assert.equal(verifyToken(t, 1000), 7);
-  assert.equal(verifyToken(t, 366 * 86_400_000), 0); // expired
-  assert.equal(verifyToken(t.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), 1000), 0); // forged
-  assert.equal(verifyToken(t.replace(/^7/, '8'), 1000), 0); // can't switch user
-  assert.equal(verifyToken('', 0), 0);
+  const t = createToken(7, h, 0);
+  assert.deepEqual(verifyToken(t, 1000), { uid: 7, stamp: passwordStamp(h) });
+  assert.equal(verifyToken(t, 366 * 86_400_000), null); // expired
+  assert.equal(verifyToken(t.replace(/.$/, (c) => (c === 'A' ? 'B' : 'A')), 1000), null); // forged
+  assert.equal(verifyToken(t.replace(/^7/, '8'), 1000), null); // can't switch user
+  assert.equal(verifyToken('', 0), null);
+  // A new password gives a new stamp, so tokens made with the old one stop matching.
+  assert.notEqual(passwordStamp(hashPassword('correct horse battery')), passwordStamp(h));
 });
 
 test('money parsing', () => {
