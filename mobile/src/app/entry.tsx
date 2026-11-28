@@ -141,7 +141,6 @@ export default function EntryScreen() {
           kind={type as 'expense' | 'income'}
           value={categoryOk ? categoryId : null}
           onChange={setCategoryId}
-          onCreated={(c) => setSummary({ ...summary, categories: [...summary.categories, c] })}
         />
       )}
 

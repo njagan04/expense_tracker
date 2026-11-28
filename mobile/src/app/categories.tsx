@@ -106,7 +106,7 @@ export default function Categories() {
                       {subs.length > 0 && <Text style={{ color: colors.muted, fontSize: 13 }}>{subs.length}</Text>}
                       <Ionicons name={isOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.muted} />
                     </Pressable>
-                    <Pressable onPress={() => remove(c)} hitSlop={10}>
+                    <Pressable onPress={() => remove(c)} hitSlop={10} style={{ marginLeft: 18 }}>
                       <Ionicons name="remove-circle" size={22} color={colors.red} />
                     </Pressable>
                   </View>
@@ -118,7 +118,7 @@ export default function Categories() {
                       <View key={x.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 64, paddingRight: 16, paddingVertical: 10 }}>
                         <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: st.color }} />
                         {nameView(x, { fontSize: 15 })}
-                        <Pressable onPress={() => remove(x)} hitSlop={10}>
+                        <Pressable onPress={() => remove(x)} hitSlop={10} style={{ marginLeft: 18 }}>
                           <Ionicons name="remove-circle-outline" size={20} color={colors.red} />
                         </Pressable>
                       </View>

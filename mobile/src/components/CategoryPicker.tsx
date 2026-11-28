@@ -1,25 +1,23 @@
 import { useEffect, useState } from 'react';
 import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { api, type Category } from '../lib/api';
-import { categoryStyle, colors, showError, type IconName } from '../lib/util';
+import type { Category } from '../lib/api';
+import { categoryStyle, colors, type IconName } from '../lib/util';
 import { Group, Tile } from './ui';
 
-const COLLAPSED = 5; // two rows of 4 = 5 categories + "Other" + "New" + "more" arrow
+const COLLAPSED = 6; // two rows of 4 = 6 categories + "Other" + "more" arrow
 
 // Category grid that stays two rows tall however many categories exist.
-// Order: your categories, then "Other", "New" and the more/less arrow at the end.
-// The grid shows top-level categories; when the picked one has subcategories they appear as chips below.
-export function CategoryPicker({ categories: allCategories, kind, value, onChange, onCreated }: {
+// Order: your categories (most used first), then "Other" and the more/less arrow at the end.
+// Tapping a category that has subcategories swaps the grid for its subcategories.
+// New categories are added in Settings → Categories.
+export function CategoryPicker({ categories: allCategories, kind, value, onChange }: {
   categories: Category[];
-  kind: Category['kind']; // shows only this list (expense or income); new ones are added to it
+  kind: Category['kind']; // shows only this list (expense or income)
   value: number | null;
   onChange: (id: number | null) => void;
-  onCreated: (c: Category) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [name, setName] = useState('');
   const [query, setQuery] = useState('');
 
   // Expanded, a search box filters the grid; picking a category folds it back (the pick stays in view).
@@ -31,11 +29,11 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
   const selTop = all.find((c) => c.id === value)?.parent_id ?? value;
   // Which category's subcategories are showing (an entry saved with a subcategory opens there).
   const [drill, setDrill] = useState<number | null>(() => allCategories.find((c) => c.id === value)?.parent_id ?? null);
-  const open = (id: number) => { onChange(id); setDrill(id); setExpanded(false); setQuery(''); setAdding(false); };
+  const open = (id: number) => { onChange(id); setDrill(id); setExpanded(false); setQuery(''); };
   // While inside a category, the phone's Back button returns to the main categories instead of closing the entry.
   useEffect(() => {
     if (drill == null) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setDrill(null); setAdding(false); return true; });
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setDrill(null); return true; });
     return () => sub.remove();
   }, [drill]);
   const q = expanded ? query.trim().toLowerCase() : '';
@@ -57,19 +55,6 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
   };
   const toggle = () => { setExpanded((v) => !v); setQuery(''); };
 
-  const create = async () => {
-    if (!name.trim()) return;
-    try {
-      const c = await api<Category>('/categories', 'POST', { name, kind, parent_id: drill });
-      onCreated(c);
-      pick(c.id);
-      setName('');
-      setAdding(false);
-    } catch (e) {
-      showError(e);
-    }
-  };
-
   // Drilled into a category with subcategories: the grid shows Back, the category itself, then its subcategories.
   const parent = drill != null ? categories.find((c) => c.id === drill) : undefined;
   if (parent) {
@@ -79,7 +64,7 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
     return (
       <Group title={`Category · ${parent.name}`}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 8 }}>
-          <Cell label="Back" onPress={() => { setDrill(null); setAdding(false); }}>
+          <Cell label="Back" onPress={() => setDrill(null)}>
             <Ghost icon="chevron-back" />
           </Cell>
           {[parent, ...subsOf(parent.id)].map((c) => {
@@ -93,11 +78,7 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
               </Cell>
             );
           })}
-          <Cell label="New" onPress={() => setAdding((v) => !v)} active={adding}>
-            <Ghost icon={adding ? 'close' : 'add'} highlight />
-          </Cell>
         </View>
-        {adding && newField(`New in ${parent.name}`)}
       </Group>
     );
   }
@@ -118,7 +99,7 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
           {!!query && <Pressable onPress={() => setQuery('')} hitSlop={10}><Ionicons name="close-circle" size={18} color={colors.muted} /></Pressable>}
         </View>
       )}
-      {!!q && !shown.length && <Text style={{ color: colors.muted, textAlign: 'center', paddingTop: 14 }}>No match. Tap New to add “{query.trim()}”.</Text>}
+      {!!q && !shown.length && <Text style={{ color: colors.muted, textAlign: 'center', paddingTop: 14 }}>No match. Add it in Settings → Categories.</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 8 }}>
         {shown.map((c) => {
           const st = categoryStyle(c.name);
@@ -131,43 +112,14 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
             </Cell>
           );
         })}
-        <Cell label="New" onPress={() => setAdding((v) => !v)} active={adding}>
-          <Ghost icon={adding ? 'close' : 'add'} highlight />
-        </Cell>
         {collapsible && (
           <Cell label={expanded ? 'Less' : `${hidden} more`} onPress={toggle}>
             <Ghost icon={expanded ? 'chevron-up' : 'chevron-down'} />
           </Cell>
         )}
       </View>
-
-      {adding && newField('New category name')}
     </Group>
   );
-
-  // Name box for a new category (inside a drilled-in category it becomes a subcategory).
-  function newField(placeholder: string) {
-    return (
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 14 }}>
-        <Tile icon={categoryStyle(name || null).icon} color={name ? categoryStyle(name).color : colors.faint} />
-        <TextInput
-          style={{ flex: 1, fontSize: 16, color: colors.text, backgroundColor: colors.elevated, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10 }}
-          placeholder={placeholder}
-          placeholderTextColor={colors.muted}
-          value={name}
-          onChangeText={setName}
-          onSubmitEditing={create}
-          autoFocus
-          maxLength={40}
-          returnKeyType="done"
-          autoCapitalize="words"
-        />
-        <Pressable onPress={create} disabled={!name.trim()} hitSlop={8}>
-          <Ionicons name="checkmark-circle" size={34} color={name.trim() ? colors.accent : colors.faint} />
-        </Pressable>
-      </View>
-    );
-  }
 }
 
 function Cell({ label, active, onPress, children }: { label: string; active?: boolean; onPress: () => void; children: React.ReactNode }) {
@@ -179,11 +131,11 @@ function Cell({ label, active, onPress, children }: { label: string; active?: bo
   );
 }
 
-function Ghost({ icon, highlight }: { icon: IconName; highlight?: boolean }) {
+function Ghost({ icon }: { icon: IconName }) {
   return (
     <View style={{ padding: 3 }}>
-      <View style={{ width: 44, height: 44, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: highlight ? colors.accent : colors.faint, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name={icon} size={22} color={highlight ? colors.accent : colors.muted} />
+      <View style={{ width: 44, height: 44, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.faint, alignItems: 'center', justifyContent: 'center' }}>
+        <Ionicons name={icon} size={22} color={colors.muted} />
       </View>
     </View>
   );
