@@ -221,10 +221,13 @@ export default function Insights() {
                           {/* The small square is this category's colour in the donut. */}
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
                             <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: c.color }} />
-                            <Text style={[s.rowSub, { marginTop: 0 }]}>{Math.round((c.value / view.total) * 100)}% · {c.entries.length === 1 ? '1 entry' : `${c.entries.length} entries`}</Text>
+                            <Text style={[s.rowSub, { marginTop: 0 }]}>{Math.round((c.value / view.total) * 100)}%</Text>
                           </View>
                         </View>
-                        <Money value={c.value} size={15.5} color={kind === 'income' ? colors.green : colors.text} />
+                        <View style={{ alignItems: 'flex-end' }}>
+                          <Money value={c.value} size={15.5} color={kind === 'income' ? colors.green : colors.red} />
+                          <Text style={s.rowSub}>{c.entries.length === 1 ? '1 entry' : `${c.entries.length} entries`}</Text>
+                        </View>
                         <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
                       </View>
                     </Pressable>
