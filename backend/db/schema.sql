@@ -23,9 +23,19 @@ create table if not exists categories (
   id serial primary key,
   user_id int not null references users(id) on delete cascade,
   name text not null,
-  unique (user_id, name),
   unique (id, user_id)
 );
+-- Expense and income categories are separate lists ("Gift" can be both).
+alter table categories add column if not exists kind text not null default 'expense';
+alter table categories drop constraint if exists categories_kind_check;
+alter table categories add constraint categories_kind_check check (kind in ('expense', 'income'));
+alter table categories drop constraint if exists categories_user_id_name_key;
+create unique index if not exists categories_user_kind_name on categories (user_id, kind, name);
+-- Everyone gets default income categories once.
+insert into categories (user_id, kind, name)
+select u.id, 'income', n from users u
+cross join (values ('Salary'), ('Side income'), ('Refund'), ('Interest'), ('Gift'), ('Other')) as d(n)
+where not exists (select 1 from categories c where c.user_id = u.id and c.kind = 'income');
 
 -- Names are encrypted; name_hash (HMAC) lets us find the same person again.
 create table if not exists people (

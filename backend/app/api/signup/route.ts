@@ -7,6 +7,7 @@ const CATEGORIES = [
   'Food', 'Beverages', 'Groceries', 'Transport', 'Fuel', 'Travel', 'Bills', 'Rent', 'Shopping', 'Health',
   'Personal care', 'Entertainment', 'Subscriptions', 'Education', 'Gifts', 'Family', 'EMI', 'Investments', 'Other',
 ];
+const INCOME = ['Salary', 'Side income', 'Refund', 'Interest', 'Gift', 'Other'];
 
 // POST { name, username, password, code } -> { token, name }
 // Sign-up needs the invite code in SIGNUP_CODE, so only people you give it to can join.
@@ -32,6 +33,7 @@ export const POST = route(async (req) => {
   if (!user) throw new HttpError(409, 'that username is taken');
 
   await db()`insert into categories (user_id, name) select ${user.id}, unnest(${CATEGORIES}::text[])`;
+  await db()`insert into categories (user_id, kind, name) select ${user.id}, 'income', unnest(${INCOME}::text[])`;
   await db()`insert into accounts (user_id, name) values (${user.id}, 'Cash')`;
   return Response.json({ token: createToken(user.id, hash), name }, { status: 201 });
 }, { isPublic: true });

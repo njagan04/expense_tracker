@@ -2,11 +2,12 @@ import { route, readJson, toId, bad } from '../../../lib/api.ts';
 import { db } from '../../../lib/db.ts';
 
 // List comes from GET /api/summary.
-// POST { name }
+// POST { name, kind? }  kind: 'expense' (default) or 'income'
 export const POST = route(async (req, _ctx, user) => {
-  const { name } = await readJson(req);
+  const { name, kind = 'expense' } = await readJson(req);
+  if (kind !== 'expense' && kind !== 'income') bad('kind must be expense or income');
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 40) bad('name must be 1-40 chars');
-  const [row] = await db()`insert into categories (user_id, name) values (${user}, ${name.trim()}) returning id, name`;
+  const [row] = await db()`insert into categories (user_id, kind, name) values (${user}, ${kind}, ${name.trim()}) returning id, name, kind`;
   return Response.json(row, { status: 201 });
 });
 
