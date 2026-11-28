@@ -9,6 +9,7 @@ const COLLAPSED = 5; // two rows of 4 = 5 categories + "Other" + "New" + "more" 
 
 // Category grid that stays two rows tall however many categories exist.
 // Order: your categories, then "Other", "New" and the more/less arrow at the end.
+// The grid shows top-level categories; when the picked one has subcategories they appear as chips below.
 export function CategoryPicker({ categories: allCategories, kind, value, onChange, onCreated }: {
   categories: Category[];
   kind: Category['kind']; // shows only this list (expense or income); new ones are added to it
@@ -23,16 +24,21 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
 
   // Expanded, a search box filters the grid; picking a category folds it back (the pick stays in view).
   // An older server sends no kind: treat those as expense categories.
-  const categories = allCategories.filter((c) => (c.kind ?? 'expense') === kind);
+  const all = allCategories.filter((c) => (c.kind ?? 'expense') === kind);
+  const categories = all.filter((c) => !c.parent_id);
+  const subsOf = (id: number | null) => all.filter((c) => c.parent_id != null && c.parent_id === id);
+  // The picked top-level category (value may be one of its subcategories).
+  const selTop = all.find((c) => c.id === value)?.parent_id ?? value;
+  const subs = subsOf(selTop);
   const q = expanded ? query.trim().toLowerCase() : '';
-  const match = (c: Category) => !q || c.name.toLowerCase().includes(q);
+  const match = (c: Category) => !q || [c, ...subsOf(c.id)].some((x) => x.name.toLowerCase().includes(q));
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
   const rest = categories.filter((c) => c !== other && match(c));
   const collapsible = expanded || rest.length > COLLAPSED;
   let visible = rest;
   if (collapsible && !expanded) {
     visible = rest.slice(0, COLLAPSED);
-    const picked = rest.find((c) => c.id === value);
+    const picked = rest.find((c) => c.id === selTop);
     if (picked && !visible.includes(picked)) visible = [...visible.slice(0, COLLAPSED - 1), picked]; // keep the selection in view
   }
   const hidden = rest.length - visible.length;
@@ -76,7 +82,7 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 8 }}>
         {shown.map((c) => {
           const st = categoryStyle(c.name);
-          const on = c.id === value;
+          const on = c.id === selTop;
           return (
             <Cell key={c.id} label={c.name} active={on} onPress={() => pick(on ? null : c.id)}>
               <View style={{ borderRadius: 18, padding: 3, borderWidth: 2, borderColor: on ? st.color : 'transparent' }}>
@@ -94,6 +100,20 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
           </Cell>
         )}
       </View>
+
+      {subs.length > 0 && (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 14, paddingBottom: 14 }}>
+          {subs.map((x) => {
+            const on = x.id === value;
+            const color = categoryStyle(categories.find((c) => c.id === selTop)?.name ?? null).color;
+            return (
+              <Pressable key={x.id} onPress={() => onChange(on ? selTop : x.id)} style={({ pressed }) => [{ paddingHorizontal: 14, paddingVertical: 8, borderRadius: 16, backgroundColor: on ? color : colors.elevated }, pressed && { opacity: 0.7 }]}>
+                <Text style={{ color: on ? '#fff' : colors.text, fontSize: 14, fontWeight: on ? '700' : '500' }}>{x.name}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
 
       {adding && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingBottom: 14 }}>

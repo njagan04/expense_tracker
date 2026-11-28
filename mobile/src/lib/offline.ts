@@ -99,6 +99,7 @@ function toEntry(summary: Summary | undefined, body: any, id: number): Entry {
     account_id: body.account_id, account: name(summary?.accounts, body.account_id) ?? '',
     to_account_id: body.to_account_id ?? null, to_account: name(summary?.accounts, body.to_account_id),
     category_id: body.category_id ?? null, category: name(summary?.categories, body.category_id),
+    parent_category: name(summary?.categories, summary?.categories.find((c) => c.id === body.category_id)?.parent_id ?? null),
     person: body.person || null, note: body.note || null,
   };
 }

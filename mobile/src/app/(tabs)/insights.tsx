@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { api, type Entry, type Summary } from '../../lib/api';
-import { accountColor, categoryStyle, colors, inr, monthKey, monthLabel, type IconName } from '../../lib/util';
+import { accountColor, categoryStyle, colors, inr, monthKey, monthLabel, topCategory, type IconName } from '../../lib/util';
 import { Donut, type Slice } from '../../components/Donut';
 import { Chips, EntryRow, Group, Money, Screen, s, Segmented, Tile, useFocusData } from '../../components/ui';
 
@@ -43,10 +43,10 @@ function summarize(entries: Entry[]) {
   const income = sumOf(incomes), spent = sumOf(expenses);
   return {
     income, spent, saved: income - spent,
-    expense: breakdown(expenses, (e) => e.category ?? (e.person ? 'Sent to people' : 'Uncategorized'),
+    expense: breakdown(expenses, (e) => topCategory(e) ?? (e.person ? 'Sent to people' : 'Uncategorized'),
       (l) => (l === 'Sent to people' ? { icon: 'paper-plane', color: colors.violet } : categoryStyle(l))),
     // Where money came from: its income category, with money from people grouped together (opens per person).
-    income_: breakdown(incomes, (e) => e.category ?? (e.person ? 'From people' : 'Uncategorized'),
+    income_: breakdown(incomes, (e) => topCategory(e) ?? (e.person ? 'From people' : 'Uncategorized'),
       (l) => (l === 'From people' ? { icon: 'people', color: colors.violet }
         : /^(other|uncategorized)$/i.test(l) ? { icon: 'arrow-down', color: colors.green } : categoryStyle(l))),
     biggest: [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 3),
@@ -233,6 +233,7 @@ export default function Insights() {
                     </Pressable>
                     {on && (
                       <View style={[{ paddingBottom: 6 }, i < view.cats.length - 1 && s.rowSeparator]}>
+                        <SubSplit entries={c.entries} color={c.tint} />
                         {list.map((e, j) => <MiniEntry key={`${c.label}-${e.id}`} e={e} color={c.tint} first={j === 0} last={j === list.length - 1} />)}
                         {c.entries.length > PREVIEW && (
                           <Pressable onPress={() => setShowAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 10, paddingLeft: 64 }, pressed && { opacity: 0.6 }]}>
@@ -280,11 +281,39 @@ export default function Insights() {
   );
 }
 
+// Inside an opened category: how it splits across its subcategories (Breakfast ₹…, Lunch ₹…), biggest first.
+function SubSplit({ entries, color }: { entries: Entry[]; color: string }) {
+  if (!entries.some((e) => e.parent_category)) return null;
+  const m = new Map<string, number>();
+  for (const e of entries) {
+    const k = e.parent_category ? e.category! : 'Not split';
+    m.set(k, (m.get(k) ?? 0) + e.amount);
+  }
+  const parts = [...m].sort((a, b) => b[1] - a[1]);
+  const total = parts.reduce((a, [, v]) => a + v, 0);
+  return (
+    <View style={{ paddingLeft: 64, paddingRight: 16, paddingTop: 4, paddingBottom: 10, gap: 8 }}>
+      {parts.map(([name, v]) => (
+        <View key={name} style={{ gap: 4 }}>
+          <View style={{ flexDirection: 'row' }}>
+            <Text style={{ flex: 1, color: colors.text, fontSize: 13.5, fontWeight: '600' }} numberOfLines={1}>{name}</Text>
+            <Text style={{ color: colors.muted, fontSize: 13, fontVariant: ['tabular-nums'] }}>{inr(v)}</Text>
+          </View>
+          <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.elevated, overflow: 'hidden' }}>
+            <View style={{ width: `${(v / total) * 100}%`, height: '100%', borderRadius: 2, backgroundColor: color }} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 // One entry inside an opened category, on a thin timeline under the category's icon. Tap to edit it.
 function MiniEntry({ e, color, first, last }: { e: Entry; color: string; first: boolean; last: boolean }) {
   // Money to/from a person is titled by the person; otherwise the note says what it was.
   const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.note ?? e.category ?? 'No note';
-  const when = [`${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`, e.account, e.person && e.note].filter(Boolean).join(' · ');
+  const sub = e.parent_category && e.note ? e.category : null; // subcategory, when the note took the title
+  const when = [`${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`, sub, e.account, e.person && e.note].filter(Boolean).join(' · ');
   const line = (show: boolean) => <View style={{ flex: 1, width: 2, backgroundColor: show ? color + '40' : 'transparent' }} />;
   return (
     <Pressable

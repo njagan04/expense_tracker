@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Entry } from '../lib/api';
-import { colors, dayLabel, direction, entryStyle, inr, showError, TYPE_LABEL, type IconName } from '../lib/util';
+import { categoryLabel, colors, dayLabel, direction, entryStyle, inr, showError, TYPE_LABEL, type IconName } from '../lib/util';
 import { getPref } from '../lib/prefs';
 import { CranePond, type PondHandle } from './CranePond';
 
@@ -235,8 +235,8 @@ export function EntryRow({ e, last, showDate }: { e: Entry; last?: boolean; show
     : e.type === 'lend' ? `Lent to ${p}`
     : e.type === 'repay' ? `${p} paid back`
     : p && !e.category ? (e.type === 'expense' ? `Sent to ${p}` : `Received from ${p}`)
-    : p ? `${e.category} · ${p}`
-    : e.category ?? e.note ?? TYPE_LABEL[e.type];
+    : p ? `${categoryLabel(e)} · ${p}`
+    : categoryLabel(e) ?? e.note ?? TYPE_LABEL[e.type];
   const sub = [showDate && dayLabel(e.date), e.type !== 'transfer' && e.account, e.note !== title && e.note].filter(Boolean).join(' · ');
   return (
     <Pressable

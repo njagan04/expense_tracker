@@ -99,8 +99,13 @@ export const categoryStyle = (name: string | null): { icon: IconName; color: str
   return hit ? { icon: hit[1], color: hit[2] } : { icon: 'pricetag', color: colors.brown };
 };
 
+// An entry's top-level category (Food for Food -> Lunch) and its full label ("Food · Lunch").
+export const topCategory = (e: Pick<Entry, 'category' | 'parent_category'>) => e.parent_category ?? e.category;
+export const categoryLabel = (e: Pick<Entry, 'category' | 'parent_category'>) =>
+  e.parent_category ? `${e.parent_category} · ${e.category}` : e.category;
+
 export const entryStyle = (e: Entry): { icon: IconName; color: string } =>
-  (e.type === 'expense' || e.type === 'income') && e.category ? categoryStyle(e.category)
+  (e.type === 'expense' || e.type === 'income') && e.category ? categoryStyle(topCategory(e))
   : e.type === 'expense' && e.person ? { icon: 'paper-plane', color: colors.violet } // "Sent to <person>"
   : TYPE_STYLE[e.type];
 

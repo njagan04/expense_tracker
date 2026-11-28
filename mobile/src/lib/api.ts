@@ -7,7 +7,8 @@ const TOKEN_KEY = 'session_token';
 
 export type EntryType = 'expense' | 'income' | 'transfer' | 'lend' | 'repay';
 export type Account = { id: number; name: string; balance: number; opening_balance: number };
-export type Category = { id: number; name: string; kind: 'expense' | 'income' };
+// parent_id set = a subcategory (one level deep), e.g. Food -> Lunch.
+export type Category = { id: number; name: string; kind: 'expense' | 'income'; parent_id: number | null };
 export type Person = { id: number; name: string; owes: number; lent: number; sent: number; entries: number };
 export type Summary = { accounts: Account[]; people: Person[]; categories: Category[] };
 export type Entry = {
@@ -21,6 +22,7 @@ export type Entry = {
   to_account: string | null;
   category_id: number | null;
   category: string | null;
+  parent_category: string | null; // set when category is a subcategory
   person: string | null;
   note: string | null;
 };
