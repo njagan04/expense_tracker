@@ -37,6 +37,7 @@ export const setLogoutListener = (fn: () => void) => (onLogout = fn);
 
 // Display name of the logged-in user (shown in the greeting and settings).
 export const userName = () => name;
+export { waitingCount };
 // Username of the last login, so unlocking with the password needs only the password.
 export const lastUsername = () => username;
 
@@ -73,6 +74,14 @@ export async function saveToken(t: string) {
   await SecureStore.setItemAsync(TOKEN_KEY, t);
 }
 
+// Log out from Settings: upload what is waiting if possible, then remove this phone's saved copy.
+export async function signOut() {
+  await sync();
+  await clearOffline();
+  await logout();
+}
+
+// Session ended (also used when the server says the session expired; the saved copy is kept for the same user).
 export async function logout() {
   token = null;
   await SecureStore.deleteItemAsync(TOKEN_KEY);

@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import Constants from 'expo-constants';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { api, logout, userName, type Summary } from '../lib/api';
+import { api, signOut, userName, waitingCount, type Summary } from '../lib/api';
 import { accountColor, colors, heroGradient, inr } from '../lib/util';
 import { CardAction, Group, ModalScreen, Row, s, useFocusData } from '../components/ui';
 import { getPref, setPref, type Pref } from '../lib/prefs';
@@ -27,9 +27,9 @@ export default function Settings() {
   const [lock, setLock] = usePref('lock');
 
   const confirmLogout = () =>
-    Alert.alert('Log out?', 'You will need your password to log in again.', [
+    Alert.alert('Log out?', waitingCount() ? 'Some changes made offline have not uploaded yet and will be lost.' : 'You will need your password to log in again.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: logout },
+      { text: 'Log out', style: 'destructive', onPress: signOut },
     ]);
 
   return (
