@@ -208,10 +208,9 @@ export default function Insights() {
             <View style={{ marginTop: 18 }}>
               {view.cats.map((c, i) => {
                 const on = opened === c;
-                const lit = on || (restOpen && i >= SLICE_COLORS.length);
                 return (
                   <View key={c.label}>
-                    <Pressable onPress={() => choose(on ? null : c.label)} style={({ pressed }) => [s.row, { minHeight: 56 }, (lit || pressed) && { backgroundColor: colors.pressed }]}>
+                    <Pressable onPress={() => choose(on ? null : c.label)} style={({ pressed }) => [s.row, { minHeight: 56 }, pressed && { backgroundColor: colors.pressed }]}>
                       <Tile icon={c.icon} color={c.tint} size={38} />
                       <View style={[s.rowBody, !on && i < view.cats.length - 1 && s.rowSeparator]}>
                         <View style={{ flex: 1 }}>
@@ -291,7 +290,7 @@ function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
         const on = openSub === x.name;
         return (
           <View key={x.name}>
-            <Pressable onPress={() => setOpenSub(on ? null : x.name)} style={({ pressed }) => [{ paddingLeft: 64, paddingRight: 16, paddingVertical: 10, gap: 6 }, (on || pressed) && { backgroundColor: colors.pressed }]}>
+            <Pressable onPress={() => setOpenSub(on ? null : x.name)} style={({ pressed }) => [{ paddingLeft: 64, paddingRight: 16, paddingVertical: 10, gap: 6 }, pressed && { backgroundColor: colors.pressed }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: on ? '700' : '600' }} numberOfLines={1}>{x.name}</Text>
