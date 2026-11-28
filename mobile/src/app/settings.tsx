@@ -73,6 +73,7 @@ export default function Settings() {
 
       <Group title="Security" footer={lock ? undefined : 'Anyone holding your unlocked phone can open the app.'}>
         <Row icon="finger-print" color={colors.green} label="App lock" sub={lock ? 'Fingerprint or password when the app opens' : 'Opens straight to Home'} valueNode={toggle(lock, setLock)} />
+        <Row icon="key" color={colors.yellow} label="Change password" onPress={() => router.push('/password')} />
         <Row icon="lock-closed" color={colors.blue} label="Encryption" value="AES-256" last />
       </Group>
 

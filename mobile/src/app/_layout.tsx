@@ -50,6 +50,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="person" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="categories" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="password" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
       </Stack>
       {/* Overlay keeps the screens mounted, so an unfinished form survives a lock. */}
       {locked && <AuthScreen mode="unlock" onDone={() => setLocked(false)} />}
