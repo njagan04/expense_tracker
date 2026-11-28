@@ -210,7 +210,7 @@ export default function Insights() {
                 const on = opened === c;
                 return (
                   <View key={c.label}>
-                    <Pressable onPress={() => choose(on ? null : c.label)} style={({ pressed }) => [s.row, { minHeight: 56 }, pressed && { backgroundColor: colors.pressed }]}>
+                    <Pressable onPress={() => choose(on ? null : c.label)} style={({ pressed }) => [s.row, { minHeight: 56 }, pressed && { opacity: 0.6 }]}>
                       <Tile icon={c.icon} color={c.tint} size={38} />
                       <View style={[s.rowBody, !on && i < view.cats.length - 1 && s.rowSeparator]}>
                         <View style={{ flex: 1 }}>
@@ -272,11 +272,17 @@ export default function Insights() {
   );
 }
 
-// Inside an opened category. With subcategories: one row per subcategory (amount, share bar, count),
-// each opening its own entries. Without: the entries straight away.
+// Layout of an opened category, on the same grid as its row above:
+//   names start where the category name starts (64), entries under a subcategory one step in (80),
+//   and every amount ends in the same column (40 from the right, where the category amount ends).
+const NAME_X = 64;
+const STEP = 16;
+const AMOUNT_RIGHT = 40;
+
+// Inside an opened category: its subcategories (each opening its own entries), or, with none, the entries.
 function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
   const [openSub, setOpenSub] = useState<string | null>(null);
-  if (!c.entries.some((e) => e.parent_category)) return <Entries list={c.entries} color={c.tint} indent={14} />;
+  if (!c.entries.some((e) => e.parent_category)) return <Entries list={c.entries} indent={NAME_X} />;
 
   const m = new Map<string, Entry[]>();
   for (const e of c.entries) {
@@ -290,20 +296,18 @@ function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
         const on = openSub === x.name;
         return (
           <View key={x.name}>
-            <Pressable onPress={() => setOpenSub(on ? null : x.name)} style={({ pressed }) => [{ paddingLeft: 64, paddingRight: 16, paddingVertical: 10, gap: 6 }, pressed && { backgroundColor: colors.pressed }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: on ? '700' : '600' }} numberOfLines={1}>{x.name}</Text>
-                  <Text style={{ color: colors.muted, fontSize: 12, marginTop: 1 }}>{x.list.length === 1 ? '1 entry' : `${x.list.length} entries`}</Text>
-                </View>
-                <Money value={x.value} size={14.5} color={income ? colors.green : colors.red} />
-                <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={15} color={colors.muted} />
+            <Pressable
+              onPress={() => setOpenSub(on ? null : x.name)}
+              style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: NAME_X, paddingRight: 16, paddingVertical: 10 }, pressed && { opacity: 0.6 }]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: on ? '700' : '600' }} numberOfLines={1}>{x.name}</Text>
+                <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }}>{x.list.length === 1 ? '1 entry' : `${x.list.length} entries`}</Text>
               </View>
-              <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.elevated, overflow: 'hidden' }}>
-                <View style={{ width: `${(x.value / c.value) * 100}%`, height: '100%', borderRadius: 2, backgroundColor: c.tint }} />
-              </View>
+              <Money value={x.value} size={14.5} color={income ? colors.green : colors.red} />
+              <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
             </Pressable>
-            {on && <Entries list={x.list} color={c.tint} indent={45} />}
+            {on && <Entries list={x.list} indent={NAME_X + STEP} />}
           </View>
         );
       })}
@@ -311,15 +315,15 @@ function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
   );
 }
 
-// A list of entries on a timeline, first few then "Show all".
-function Entries({ list, color, indent }: { list: Entry[]; color: string; indent: number }) {
+// Entries of a category or subcategory: first few, then "Show all".
+function Entries({ list, indent }: { list: Entry[]; indent: number }) {
   const [all, setAll] = useState(false);
   const shown = all ? list : list.slice(0, PREVIEW);
   return (
     <View>
-      {shown.map((e, j) => <MiniEntry key={e.id} e={e} color={color} first={j === 0} last={j === shown.length - 1} indent={indent} />)}
+      {shown.map((e) => <MiniEntry key={e.id} e={e} indent={indent} />)}
       {list.length > PREVIEW && (
-        <Pressable onPress={() => setAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 10, paddingLeft: indent + 50 }, pressed && { opacity: 0.6 }]}>
+        <Pressable onPress={() => setAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 10, paddingLeft: indent }, pressed && { opacity: 0.6 }]}>
           <Text style={{ color: colors.accent, fontWeight: '700' }}>{all ? 'Show less' : `Show all ${list.length}`}</Text>
         </Pressable>
       )}
@@ -327,29 +331,21 @@ function Entries({ list, color, indent }: { list: Entry[]; color: string; indent
   );
 }
 
-// One entry on the timeline (the dot sits under the category or subcategory it belongs to). Tap to edit it.
-function MiniEntry({ e, color, first, last, indent }: { e: Entry; color: string; first: boolean; last: boolean; indent: number }) {
+// One entry: what it was, when and from which account, and the amount. Tap to edit it.
+function MiniEntry({ e, indent }: { e: Entry; indent: number }) {
   // Money to/from a person is titled by the person; otherwise the note says what it was.
   const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.note ?? e.category ?? 'No note';
   const when = [`${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`, e.account, e.person && e.note].filter(Boolean).join(' · ');
-  const line = (show: boolean) => <View style={{ flex: 1, width: 2, backgroundColor: show ? color + '40' : 'transparent' }} />;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/entry', params: { entry: JSON.stringify(e) } })}
-      style={({ pressed }) => [{ flexDirection: 'row', paddingLeft: indent, paddingRight: 40 }, pressed && { backgroundColor: colors.pressed }]}
+      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: indent, paddingRight: AMOUNT_RIGHT, paddingVertical: 8 }, pressed && { opacity: 0.6 }]}
     >
-      <View style={{ width: 38, alignItems: 'center' }}>
-        {line(!first)}
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
-        {line(!last)}
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: colors.text, fontSize: 14, fontWeight: '500' }} numberOfLines={1}>{title}</Text>
+        <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{when}</Text>
       </View>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 12, paddingVertical: 9 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '500' }} numberOfLines={1}>{title}</Text>
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{when}</Text>
-        </View>
-        <Money value={e.amount} size={14} color={e.type === 'income' ? colors.green : colors.muted} />
-      </View>
+      <Money value={e.amount} size={14} color={colors.muted} />
     </Pressable>
   );
 }
