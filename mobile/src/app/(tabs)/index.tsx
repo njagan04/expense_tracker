@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect } from 'expo-router';
+import { router } from 'expo-router';
 import { api, userName, type Entry, type EntryType, type Summary } from '../../lib/api';
 import { accountColor, colors, greeting, heroGradient, monthKey, monthLabel, TYPE_STYLE, type IconName } from '../../lib/util';
 import { Avatar } from '../../components/PersonPicker';
-import { CranePond, type PondHandle } from '../../components/CranePond';
-import { getPref } from '../../lib/prefs';
 import { CountUp, Empty, EntryRow, Group, HiddenAmount, IconButton, Money, Row, Screen, s, Tap, TextAction, useFocusData } from '../../components/ui';
 
 const QUICK: { type: EntryType; label: string; icon: IconName }[] = [
@@ -37,12 +35,6 @@ export default function Home() {
   }, []);
   const toggleHidden = () => setHidden((h) => !h);
 
-  const pond = useRef<PondHandle>(null);
-  // The cranes only animate while Home is the screen being shown.
-  const [focused, setFocused] = useState(false);
-  // Re-read the Settings switch each time Home is shown.
-  const [cranesOn, setCranesOn] = useState(true);
-  useFocusEffect(useCallback(() => { setFocused(true); getPref('cranes').then(setCranesOn); return () => setFocused(false); }, []));
 
   const accounts = data?.summary.accounts ?? [];
   const entries = data?.entries ?? [];
@@ -59,8 +51,6 @@ export default function Home() {
       eyebrow={greeting()}
       refreshing={refreshing}
       onRefresh={reload}
-      backdrop={cranesOn ? <CranePond ref={pond} paused={!focused} /> : undefined}
-      onTouch={(x, y) => pond.current?.scatter(x, y)}
       left={
         <LinearGradient colors={heroGradient} style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: '#fff', fontSize: 19, fontWeight: '800' }}>{userName()[0]?.toUpperCase()}</Text>

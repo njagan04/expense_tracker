@@ -7,6 +7,7 @@ import { lastUsername, login, userName } from '../lib/api';
 import { colors, heroGradient } from '../lib/util';
 import { Button } from './ui';
 import { CranePond, type PondHandle } from './CranePond';
+import { getPref } from '../lib/prefs';
 
 // One screen for both cases:
 //  - "login":  no saved session yet -> username + password, or create an account with the invite code.
@@ -67,11 +68,13 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
   };
 
   const pond = useRef<PondHandle>(null);
+  const [cranes, setCranes] = useState(false);
+  useEffect(() => { getPref('cranes').then(setCranes); }, []);
 
   return (
     // Cranes fly behind and everything sits straight on the background (no panel). Touching anywhere nudges the birds.
     <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]} onTouchStart={(e) => pond.current?.scatter(e.nativeEvent.pageX, e.nativeEvent.pageY)}>
-      <CranePond ref={pond} />
+      {cranes && <CranePond ref={pond} />}
       <KeyboardAvoidingView style={styles.wrap} behavior="padding">
       <LinearGradient colors={heroGradient} style={styles.appIcon}>
         <Ionicons name="wallet" size={34} color={colors.onAccent} />

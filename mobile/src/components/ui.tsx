@@ -6,6 +6,8 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Entry } from '../lib/api';
 import { colors, dayLabel, direction, entryStyle, inr, showError, TYPE_LABEL, type IconName } from '../lib/util';
+import { getPref } from '../lib/prefs';
+import { CranePond, type PondHandle } from './CranePond';
 
 // Loads data every time the screen comes into focus (so it's fresh after adding an entry).
 export function useFocusData<T>(load: () => Promise<T>, deps: unknown[] = []) {
@@ -25,24 +27,39 @@ export function useFocusData<T>(load: () => Promise<T>, deps: unknown[] = []) {
   return { data, refreshing, reload };
 }
 
+// Cranes behind a screen when switched on in Settings (re-read each time the screen is shown).
+// They only animate while their screen is the one in front; a touch nudges the nearby birds.
+function useCranes() {
+  const pond = useRef<PondHandle>(null);
+  const [st, setSt] = useState({ on: false, focused: false });
+  useFocusEffect(useCallback(() => {
+    getPref('cranes').then((on) => setSt({ on, focused: true }));
+    return () => setSt((p) => ({ ...p, focused: false }));
+  }, []));
+  return {
+    layer: st.on ? <CranePond ref={pond} paused={!st.focused} /> : null,
+    onTouchStart: st.on ? (e: { nativeEvent: { pageX: number; pageY: number } }) => pond.current?.scatter(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined,
+  };
+}
+
 // Tab screen: bold title + scrolling content.
-export function Screen({ title, eyebrow, left, right, children, refreshing, onRefresh, backdrop, onTouch }: {
+export function Screen({ title, eyebrow, left, right, children, refreshing, onRefresh }: {
   title: string;
   eyebrow?: string;
   left?: ReactNode;
   right?: ReactNode;
-  backdrop?: ReactNode; // decorative layer drawn behind the content (never takes touches)
-  onTouch?: (pageX: number, pageY: number) => void; // told about every touch, without intercepting it
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  const cranes = useCranes();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={onTouch ? (e) => onTouch(e.nativeEvent.pageX, e.nativeEvent.pageY) : undefined}>
-      {backdrop}
+    <View style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={cranes.onTouchStart}>
+      {cranes.layer}
       <ScrollView
         style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: insets.top + 14, paddingHorizontal: 16, paddingBottom: insets.bottom + 130, gap: 22 }}
         keyboardShouldPersistTaps="handled"
         refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[colors.onAccent]} progressBackgroundColor={colors.accent} /> : undefined}
@@ -84,8 +101,10 @@ export function ModalScreen({ title, onDone, doneLabel = 'Save', doneDisabled, c
   scrollRef?: RefObject<ScrollViewInstance | null>;
 }) {
   const insets = useSafeAreaInsets();
+  const cranes = useCranes();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }} onTouchStart={cranes.onTouchStart}>
+      {cranes.layer}
       <View style={[s.navBar, { paddingTop: insets.top + 10 }]}>
         <IconButton icon="close" onPress={() => router.back()} />
         <Text style={s.navTitle} numberOfLines={1}>{title}</Text>
@@ -97,7 +116,7 @@ export function ModalScreen({ title, onDone, doneLabel = 'Save', doneDisabled, c
       </View>
       {/* Shrinks above the keyboard so inputs near the bottom (like Note) stay visible. */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 22 }} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 40, gap: 22 }} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
