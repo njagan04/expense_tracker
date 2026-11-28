@@ -53,7 +53,7 @@ export default function EntryScreen() {
   const suggestions = (summary?.people ?? []).filter((p) => type !== 'repay' || p.owes > 0);
   // Expense and income each have their own category list; a category only counts if it matches the type.
   const hasCategory = type === 'expense' || type === 'income';
-  const categoryOk = hasCategory && summary?.categories.some((c) => c.id === categoryId && c.kind === type);
+  const categoryOk = hasCategory && summary?.categories.some((c) => c.id === categoryId && (c.kind ?? 'expense') === type);
   const amountColor = type === 'income' || type === 'repay' ? colors.green : colors.text;
 
   const scrollRef = useRef<ScrollViewInstance>(null);

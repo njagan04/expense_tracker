@@ -9,7 +9,7 @@ export default function Categories() {
   const { data, reload } = useFocusData(() => api<Summary>('/summary'));
   const [name, setName] = useState('');
   const [kind, setKind] = useState<Category['kind']>('expense');
-  const categories = (data?.categories ?? []).filter((c) => c.kind === kind);
+  const categories = (data?.categories ?? []).filter((c) => (c.kind ?? 'expense') === kind);
   const preview = categoryStyle(name || null);
 
   const add = async () => {

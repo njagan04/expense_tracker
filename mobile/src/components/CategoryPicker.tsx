@@ -22,7 +22,8 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
   const [query, setQuery] = useState('');
 
   // Expanded, a search box filters the grid; picking a category folds it back (the pick stays in view).
-  const categories = allCategories.filter((c) => c.kind === kind);
+  // An older server sends no kind: treat those as expense categories.
+  const categories = allCategories.filter((c) => (c.kind ?? 'expense') === kind);
   const q = expanded ? query.trim().toLowerCase() : '';
   const match = (c: Category) => !q || c.name.toLowerCase().includes(q);
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
