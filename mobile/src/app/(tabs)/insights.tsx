@@ -9,7 +9,8 @@ import { Chips, EntryRow, Group, Money, Screen, s, Segmented, Tile, useFocusData
 
 type Mode = 'month' | 'year';
 type Kind = 'expense' | 'income';
-type Cat = { label: string; value: number; color: string; icon: IconName; entries: Entry[] };
+// color = its donut slice (grey once folded into "Rest"); tint = the category's own colour for its icon.
+type Cat = { label: string; value: number; color: string; icon: IconName; tint: string; entries: Entry[] };
 
 // Slice colours in fixed order (checked for colour-blind separation on the dark card); the rest fold into grey.
 const SLICE_COLORS = ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181'];
@@ -19,13 +20,16 @@ const PREVIEW = 6; // entries shown when a category opens, before "Show all"
 const sumOf = (list: Entry[]) => list.reduce((a, e) => a + e.amount, 0);
 
 // Groups entries (biggest first) into donut-ready categories.
-function breakdown(list: Entry[], key: (e: Entry) => string, icon: (label: string, e: Entry) => IconName) {
+function breakdown(list: Entry[], key: (e: Entry) => string, style: (label: string, e: Entry) => { icon: IconName; color: string }) {
   const m = new Map<string, Entry[]>();
   for (const e of list) m.set(key(e), [...(m.get(key(e)) ?? []), e]);
   const cats: Cat[] = [...m]
     .map(([label, entries]) => ({ label, entries, value: sumOf(entries) }))
     .sort((a, b) => b.value - a.value)
-    .map((c, i) => ({ ...c, color: SLICE_COLORS[i] ?? REST_COLOR, icon: icon(c.label, c.entries[0]) }));
+    .map((c, i) => {
+      const st = style(c.label, c.entries[0]);
+      return { ...c, color: SLICE_COLORS[i] ?? REST_COLOR, icon: st.icon, tint: st.color };
+    });
   const slices: Slice[] = cats.slice(0, SLICE_COLORS.length).map(({ label, value, color }) => ({ label, value, color }));
   const rest = cats.slice(SLICE_COLORS.length).reduce((a, c) => a + c.value, 0);
   if (rest > 0) slices.push({ label: 'Rest', value: rest, color: REST_COLOR });
@@ -40,10 +44,11 @@ function summarize(entries: Entry[]) {
   return {
     income, spent, saved: income - spent,
     expense: breakdown(expenses, (e) => e.category ?? (e.person ? 'Sent to people' : 'Uncategorized'),
-      (l) => (l === 'Sent to people' ? 'paper-plane' : categoryStyle(l).icon)),
+      (l) => (l === 'Sent to people' ? { icon: 'paper-plane', color: colors.violet } : categoryStyle(l))),
     // Where money came from: the person who sent it, else its note (Salary, Rapido…).
     income_: breakdown(incomes, (e) => e.person ?? e.category ?? e.note ?? 'Other',
-      (l, e) => (e.person === l ? 'person' : /^(other|uncategorized)$/i.test(l) ? 'arrow-down' : categoryStyle(l).icon)),
+      (l, e) => (e.person === l ? { icon: 'person', color: colors.violet }
+        : /^(other|uncategorized)$/i.test(l) ? { icon: 'arrow-down', color: colors.green } : categoryStyle(l))),
     biggest: [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 3),
   };
 }
@@ -209,21 +214,25 @@ export default function Insights() {
                 return (
                   <View key={c.label}>
                     <Pressable onPress={() => choose(on ? null : c.label)} style={({ pressed }) => [s.row, { minHeight: 56 }, (lit || pressed) && { backgroundColor: colors.pressed }]}>
-                      <Tile icon={c.icon} color={c.color} size={38} />
+                      <Tile icon={c.icon} color={c.tint} size={38} />
                       <View style={[s.rowBody, !on && i < view.cats.length - 1 && s.rowSeparator]}>
                         <View style={{ flex: 1 }}>
                           <Text style={[s.rowLabel, { fontWeight: on ? '700' : '600' }]} numberOfLines={1}>{c.label}</Text>
-                          <Text style={s.rowSub}>{c.entries.length === 1 ? '1 entry' : `${c.entries.length} entries`} · {Math.round((c.value / view.total) * 100)}%</Text>
+                          {/* The small square is this category's colour in the donut. */}
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 }}>
+                            <View style={{ width: 8, height: 8, borderRadius: 2, backgroundColor: c.color }} />
+                            <Text style={[s.rowSub, { marginTop: 0 }]}>{Math.round((c.value / view.total) * 100)}% · {c.entries.length === 1 ? '1 entry' : `${c.entries.length} entries`}</Text>
+                          </View>
                         </View>
                         <Money value={c.value} size={15.5} color={kind === 'income' ? colors.green : colors.text} />
                         <Ionicons name={on ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
                       </View>
                     </Pressable>
                     {on && (
-                      <View style={{ marginHorizontal: 12, marginBottom: 12, borderRadius: 16, backgroundColor: colors.elevated, overflow: 'hidden' }}>
-                        {list.map((e, j) => <MiniEntry key={`${c.label}-${e.id}`} e={e} last={j === list.length - 1 && c.entries.length <= PREVIEW} />)}
+                      <View style={[{ paddingBottom: 6 }, i < view.cats.length - 1 && s.rowSeparator]}>
+                        {list.map((e, j) => <MiniEntry key={`${c.label}-${e.id}`} e={e} color={c.tint} first={j === 0} last={j === list.length - 1} />)}
                         {c.entries.length > PREVIEW && (
-                          <Pressable onPress={() => setShowAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 12, alignItems: 'center' }, pressed && { opacity: 0.6 }]}>
+                          <Pressable onPress={() => setShowAll((v) => !v)} style={({ pressed }) => [{ paddingVertical: 10, paddingLeft: 64 }, pressed && { opacity: 0.6 }]}>
                             <Text style={{ color: colors.accent, fontWeight: '700' }}>{showAll ? 'Show less' : `Show all ${c.entries.length}`}</Text>
                           </Pressable>
                         )}
@@ -268,24 +277,28 @@ export default function Insights() {
   );
 }
 
-// Compact entry inside an opened category: date, what it was, which account. Tap to edit it.
-function MiniEntry({ e, last }: { e: Entry; last: boolean }) {
-  const d = e.date.slice(8);
+// One entry inside an opened category, on a thin timeline under the category's icon. Tap to edit it.
+function MiniEntry({ e, color, first, last }: { e: Entry; color: string; first: boolean; last: boolean }) {
   const title = e.note ?? (e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.category ?? 'No note');
+  const when = `${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`;
+  const line = (show: boolean) => <View style={{ flex: 1, width: 2, backgroundColor: show ? color + '40' : 'transparent' }} />;
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/entry', params: { entry: JSON.stringify(e) } })}
-      style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11 }, !last && { borderBottomWidth: 1, borderBottomColor: colors.separator }, pressed && { backgroundColor: colors.pressed }]}
+      style={({ pressed }) => [{ flexDirection: 'row', paddingLeft: 14, paddingRight: 40 }, pressed && { backgroundColor: colors.pressed }]}
     >
-      <View style={{ width: 36, alignItems: 'center' }}>
-        <Text style={{ color: colors.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] }}>{d}</Text>
-        <Text style={{ color: colors.muted, fontSize: 10.5, fontWeight: '700' }}>{monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3).toUpperCase()}</Text>
+      <View style={{ width: 38, alignItems: 'center' }}>
+        {line(!first)}
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+        {line(!last)}
       </View>
-      <View style={{ flex: 1 }}>
-        <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '600' }} numberOfLines={1}>{title}</Text>
-        <Text style={{ color: colors.muted, fontSize: 12 }} numberOfLines={1}>{e.account}</Text>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 12, paddingVertical: 9 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '500' }} numberOfLines={1}>{title}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{when} · {e.account}</Text>
+        </View>
+        <Money value={e.amount} size={14} color={e.type === 'income' ? colors.green : colors.muted} />
       </View>
-      <Money value={e.amount} size={14.5} color={e.type === 'income' ? colors.green : colors.text} />
     </Pressable>
   );
 }
