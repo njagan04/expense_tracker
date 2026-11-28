@@ -30,7 +30,15 @@ alter table categories add column if not exists kind text not null default 'expe
 alter table categories drop constraint if exists categories_kind_check;
 alter table categories add constraint categories_kind_check check (kind in ('expense', 'income'));
 alter table categories drop constraint if exists categories_user_id_name_key;
-create unique index if not exists categories_user_kind_name on categories (user_id, kind, name);
+-- Optional second level: Food -> Breakfast, Lunch… (only one level deep; the API enforces that).
+-- Deleting a category deletes its subcategories; their entries just lose the category.
+alter table categories add column if not exists parent_id int;
+alter table categories drop constraint if exists categories_parent_fk;
+alter table categories add constraint categories_parent_fk
+  foreign key (parent_id, user_id) references categories(id, user_id) on delete cascade;
+-- Names are unique within the same list and parent ("Other" can sit under several categories).
+drop index if exists categories_user_kind_name;
+create unique index if not exists categories_user_kind_parent_name on categories (user_id, kind, coalesce(parent_id, 0), name);
 -- Everyone gets default income categories once.
 insert into categories (user_id, kind, name)
 select u.id, 'income', n from users u

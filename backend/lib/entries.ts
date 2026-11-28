@@ -59,11 +59,12 @@ export async function listEntries(user: number, f: { from?: string; to?: string;
   const rows = await db()`
     select e.id, to_char(e.date, 'YYYY-MM-DD') as date, e.type, e.amount::float8 / 100 as amount,
            e.account_id, a.name as account, e.to_account_id, ta.name as to_account,
-           e.category_id, c.name as category, p.name_enc, e.note_enc
+           e.category_id, c.name as category, pc.name as parent_category, p.name_enc, e.note_enc
     from entries e
     join accounts a on a.id = e.account_id
     left join accounts ta on ta.id = e.to_account_id
     left join categories c on c.id = e.category_id
+    left join categories pc on pc.id = c.parent_id
     left join people p on p.id = e.person_id
     where e.user_id = ${user}
       and (${f.from ?? null}::date is null or e.date >= ${f.from ?? null}::date)
