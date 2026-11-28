@@ -3,7 +3,7 @@ import { ActivityIndicator, AppState, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
-import { loadToken, setLogoutListener } from '../lib/api';
+import { loadToken, setLogoutListener, sync } from '../lib/api';
 import { colors } from '../lib/util';
 import AuthScreen from '../components/AuthScreen';
 import { getPref } from '../lib/prefs';
@@ -27,6 +27,7 @@ export default function RootLayout() {
     // Re-lock whenever the app goes to the background (if the lock is on).
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'background') getPref('lock').then((on) => on && setLocked(true));
+      if (s === 'active') sync(); // send anything saved while offline
     });
     return () => sub.remove();
   }, []);

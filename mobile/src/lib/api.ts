@@ -1,4 +1,6 @@
+import { Alert } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { applyLocally, cached, clearOffline, clientId, editQueue, pending, remember, tempId, waitingCount } from './offline';
 
 const BASE = process.env.EXPO_PUBLIC_API_URL;
 const TOKEN_KEY = 'session_token';
@@ -56,7 +58,10 @@ export async function login(path: '/login' | '/signup', body: Record<string, str
   if (!r.ok) throw new Error(d.error ?? `Login failed (${r.status})`);
   token = d.token as string;
   name = d.name as string;
-  username = body.username.trim().toLowerCase();
+  const who = body.username.trim().toLowerCase();
+  // Someone else logging in on this phone: forget the previous person's saved data and queue.
+  if (who !== username) await clearOffline();
+  username = who;
   await SecureStore.setItemAsync(TOKEN_KEY, token);
   await SecureStore.setItemAsync(NAME_KEY, name);
   await SecureStore.setItemAsync(USERNAME_KEY, username);
@@ -74,12 +79,92 @@ export async function logout() {
   onLogout();
 }
 
-export async function api<T = any>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  const r = await fetch(`${BASE}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+// --- Talking to the server, with offline support (see offline.ts) ---
+
+class Unreachable extends Error {}
+
+// When the server was just unreachable, don't make every screen wait to find that out again.
+let unreachableAt = 0;
+const recentlyOffline = () => Date.now() - unreachableAt < 15_000;
+
+// fetch with a timeout; no internet / no answer in time -> Unreachable.
+async function send(path: string, method: string, body?: unknown) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12_000);
+  try {
+    return await fetch(`${BASE}${path}`, {
+      method,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } catch {
+    unreachableAt = Date.now();
+    throw new Unreachable();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Sends queued offline changes, oldest first. Stops at the first failure to reach the server.
+let syncing: Promise<void> | null = null;
+export const sync = () => (syncing ??= flush().finally(() => (syncing = null)));
+async function flush() {
+  for (;;) {
+    const [item] = await pending();
+    if (!item || !token) return;
+    let r: Response;
+    try {
+      r = await send(item.path, item.method, item.body);
+    } catch {
+      return; // still offline; try again later
+    }
+    if (r.status === 401) return void logout();
+    if (r.status >= 500) return; // server trouble; try again later
+    if (!r.ok && r.status !== 404) {
+      // The server refused it (bad data); tell the user instead of retrying forever.
+      const d = await r.json().catch(() => ({}));
+      Alert.alert('An entry made offline was not saved', d.error ?? `Error ${r.status}`);
+    }
+    await editQueue((q) => q.slice(1));
+  }
+}
+// Keep trying in the background while something is waiting.
+setInterval(() => { if (waitingCount()) sync(); }, 30_000);
+
+export async function api<T = any>(path: string, method = 'GET', body?: any): Promise<T> {
+  if (!recentlyOffline()) await sync(); // anything made offline goes first, so the server sees changes in order
+  const entryWrite = method !== 'GET' && /^\/entries(\/-?\d+)?$/.test(path);
+  const id = Number(path.split('/')[2] ?? 0);
+
+  // Changing an entry that was itself made offline: rewrite (or drop) its queued upload instead.
+  if (entryWrite && id < 0) {
+    await editQueue((q) => method === 'DELETE'
+      ? q.filter((x) => x.tempId !== id)
+      : q.map((x) => (x.tempId === id ? { ...x, body: { ...body, client_id: x.body.client_id } } : x)));
+    await applyLocally(method, path, body, id);
+    return null as T;
+  }
+  if (method === 'POST' && path === '/entries') body = { ...body, client_id: clientId() };
+
+  let r: Response;
+  try {
+    // While older offline changes are still waiting, new ones join the back of the queue (keeps the order).
+    if (entryWrite && waitingCount() > 0) throw new Unreachable();
+    r = await send(path, method, body);
+  } catch {
+    if (method === 'GET') {
+      const saved = await cached<T>(path);
+      if (saved !== undefined) return saved;
+      throw new Error('No internet connection');
+    }
+    if (!entryWrite) throw new Error('No internet connection. This needs to be online.');
+    // Offline entry change: show it right away, send it later.
+    const tid = method === 'POST' ? tempId() : undefined;
+    await editQueue((q) => [...q, { method, path, body, tempId: tid }]);
+    await applyLocally(method, path, body, tid ?? id);
+    return (method === 'POST' ? { id: tid } : null) as T;
+  }
   if (r.status === 401) {
     await logout();
     throw new Error('Session expired, please log in again');
@@ -87,5 +172,6 @@ export async function api<T = any>(path: string, method = 'GET', body?: unknown)
   if (r.status === 204) return null as T;
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error ?? `Request failed (${r.status})`);
+  if (method === 'GET') remember(path, d);
   return d as T;
 }
