@@ -28,7 +28,9 @@ export const GET = route(async (_req, _ctx, user) => {
       from people p left join entries e on e.person_id = p.id
       where p.user_id = ${user}
       group by p.id`,
-    sql`select id, name from categories where user_id = ${user} order by name`,
+    // Most used first, so the entry form shows your usual categories up front.
+    sql`select c.id, c.name from categories c left join entries e on e.category_id = c.id
+        where c.user_id = ${user} group by c.id order by count(e.id) desc, c.name`,
   ]);
   return Response.json({
     accounts,
