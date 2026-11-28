@@ -20,10 +20,13 @@ export const GET = route(async (req, _ctx, user) => {
 // The (id, user_id) foreign keys reject accounts/categories/people of another user.
 export const POST = route(async (req, _ctx, user) => {
   const e = await resolvePerson(user, parseEntry(await readJson(req)));
+  // Same client_id again (an offline entry re-sent) -> keep the first copy.
   const [row] = await db()`
-    insert into entries (user_id, date, type, amount, account_id, to_account_id, category_id, person_id, note_enc)
+    insert into entries (user_id, date, type, amount, account_id, to_account_id, category_id, person_id, note_enc, client_id)
     values (${user}, ${e.date}, ${e.type}, ${e.amount}, ${e.account_id}, ${e.to_account_id},
-            ${e.category_id}, ${e.person_id}, ${encrypt(e.note)})
+            ${e.category_id}, ${e.person_id}, ${encrypt(e.note)}, ${e.client_id})
+    on conflict (user_id, client_id) do nothing
     returning id`;
-  return Response.json({ id: row.id }, { status: 201 });
+  const id = row?.id ?? (await db()`select id from entries where user_id = ${user} and client_id = ${e.client_id}`)[0].id;
+  return Response.json({ id }, { status: 201 });
 });

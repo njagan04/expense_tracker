@@ -13,6 +13,7 @@ export type EntryInput = {
   category_id: number | null;
   person: string | null;
   note: string | null;
+  client_id: string | null; // set by the phone for entries made offline (de-duplicates retries)
 };
 
 const text = (v: unknown, field: string, max: number): string | null => {
@@ -42,6 +43,7 @@ export function parseEntry(b: any): EntryInput {
     category_id: isTransfer || b.category_id == null ? null : toId(b.category_id, 'category_id'),
     person: isTransfer ? null : text(b.person, 'person', 100), // optional on expense/income (e.g. "sent to Mom")
     note: text(b.note, 'note', 500),
+    client_id: text(b.client_id, 'client_id', 64),
   };
   if (isTransfer && e.to_account_id === e.account_id) bad('cannot transfer to the same account');
   if (needsPerson && !e.person) bad('person is required for lend/repay');

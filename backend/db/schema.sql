@@ -80,3 +80,7 @@ create table if not exists login_attempts (
   username text not null,
   ok boolean not null
 );
+
+-- Entries made offline carry an id from the phone; a retried upload of the same entry is saved once.
+alter table entries add column if not exists client_id text;
+create unique index if not exists entries_user_client on entries (user_id, client_id);
