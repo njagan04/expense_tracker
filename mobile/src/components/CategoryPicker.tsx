@@ -18,10 +18,14 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
   const [expanded, setExpanded] = useState(false);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
+  const [query, setQuery] = useState('');
 
+  // Expanded, a search box filters the grid; picking a category folds it back (the pick stays in view).
+  const q = expanded ? query.trim().toLowerCase() : '';
+  const match = (c: Category) => !q || c.name.toLowerCase().includes(q);
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
-  const rest = categories.filter((c) => c !== other);
-  const collapsible = rest.length > COLLAPSED;
+  const rest = categories.filter((c) => c !== other && match(c));
+  const collapsible = expanded || rest.length > COLLAPSED;
   let visible = rest;
   if (collapsible && !expanded) {
     visible = rest.slice(0, COLLAPSED);
@@ -29,14 +33,19 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
     if (picked && !visible.includes(picked)) visible = [...visible.slice(0, COLLAPSED - 1), picked]; // keep the selection in view
   }
   const hidden = rest.length - visible.length;
-  const shown = other ? [...visible, other] : visible;
+  const shown = other && match(other) ? [...visible, other] : visible;
+  const pick = (id: number | null) => {
+    onChange(id);
+    if (id != null) { setExpanded(false); setQuery(''); }
+  };
+  const toggle = () => { setExpanded((v) => !v); setQuery(''); };
 
   const create = async () => {
     if (!name.trim()) return;
     try {
       const c = await api<Category>('/categories', 'POST', { name });
       onCreated(c);
-      onChange(c.id);
+      pick(c.id);
       setName('');
       setAdding(false);
     } catch (e) {
@@ -46,12 +55,27 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
 
   return (
     <Group title="Category">
+      {expanded && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, margin: 12, marginBottom: 0, paddingHorizontal: 12, backgroundColor: colors.elevated, borderRadius: 14 }}>
+          <Ionicons name="search" size={17} color={colors.muted} />
+          <TextInput
+            style={{ flex: 1, fontSize: 15.5, color: colors.text, paddingVertical: 10 }}
+            placeholder="Search categories"
+            placeholderTextColor={colors.muted}
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+          />
+          {!!query && <Pressable onPress={() => setQuery('')} hitSlop={10}><Ionicons name="close-circle" size={18} color={colors.muted} /></Pressable>}
+        </View>
+      )}
+      {!!q && !shown.length && <Text style={{ color: colors.muted, textAlign: 'center', paddingTop: 14 }}>No match. Tap New to add “{query.trim()}”.</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 8 }}>
         {shown.map((c) => {
           const st = categoryStyle(c.name);
           const on = c.id === value;
           return (
-            <Cell key={c.id} label={c.name} active={on} onPress={() => onChange(on ? null : c.id)}>
+            <Cell key={c.id} label={c.name} active={on} onPress={() => pick(on ? null : c.id)}>
               <View style={{ borderRadius: 18, padding: 3, borderWidth: 2, borderColor: on ? st.color : 'transparent' }}>
                 <Tile icon={st.icon} color={st.color} size={44} />
               </View>
@@ -62,7 +86,7 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
           <Ghost icon={adding ? 'close' : 'add'} highlight />
         </Cell>
         {collapsible && (
-          <Cell label={expanded ? 'Less' : `${hidden} more`} onPress={() => setExpanded((v) => !v)}>
+          <Cell label={expanded ? 'Less' : `${hidden} more`} onPress={toggle}>
             <Ghost icon={expanded ? 'chevron-up' : 'chevron-down'} />
           </Cell>
         )}
