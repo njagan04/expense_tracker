@@ -288,9 +288,7 @@ function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
   const hasSubs = c.entries.some((e) => e.parent_category);
   const subs = hasSubs ? groupSubs(c) : [];
   return (
-    <View style={{ marginLeft: NAME_X - 12, marginRight: 12, marginBottom: 12, borderRadius: 18, backgroundColor: alpha(c.tint, '12'), overflow: 'hidden' }}>
-      {/* Accent line joining the panel to its category. */}
-      <View style={{ position: 'absolute', left: 0, top: 12, bottom: 12, width: 3, borderRadius: 2, backgroundColor: alpha(c.tint, '99') }} />
+    <View style={{ marginLeft: NAME_X - 12, marginRight: 12, marginBottom: 12 }}>
       {!hasSubs ? (
         <Entries list={c.entries} tint={c.tint} />
       ) : (
@@ -299,11 +297,13 @@ function CategoryDetail({ c, income }: { c: Cat; income: boolean }) {
           const st = categoryStyle(x.name);
           const icon = st.icon === 'pricetag' || x.loose ? c.icon : st.icon;
           return (
-            <View key={x.name} style={i > 0 && { borderTopWidth: 1, borderTopColor: alpha(c.tint, '1A') }}>
+            <View key={x.name} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }}>
               <Pressable
                 onPress={() => { animate(); setOpenSub(on ? null : x.name); }}
                 style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 11 }, pressed && { opacity: 0.6 }]}
               >
+                {/* The open subcategory is marked by a line in the category's colour on its left. */}
+                {on && <View style={{ position: 'absolute', left: 0, top: 9, bottom: 9, width: 3, borderRadius: 2, backgroundColor: c.tint }} />}
                 <View style={{ width: 30, height: 30, borderRadius: 10, backgroundColor: alpha(c.tint, '26'), alignItems: 'center', justifyContent: 'center' }}>
                   <Ionicons name={icon} size={15} color={c.tint} />
                 </View>
