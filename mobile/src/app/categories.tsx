@@ -1,20 +1,21 @@
 import { useState } from 'react';
 import { Alert, Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { api, type Summary } from '../lib/api';
+import { api, type Category, type Summary } from '../lib/api';
 import { categoryStyle, colors, showError } from '../lib/util';
-import { Empty, Group, ModalScreen, s, Tile, useFocusData } from '../components/ui';
+import { Empty, Group, ModalScreen, s, Segmented, Tile, useFocusData } from '../components/ui';
 
 export default function Categories() {
   const { data, reload } = useFocusData(() => api<Summary>('/summary'));
   const [name, setName] = useState('');
-  const categories = data?.categories ?? [];
+  const [kind, setKind] = useState<Category['kind']>('expense');
+  const categories = (data?.categories ?? []).filter((c) => c.kind === kind);
   const preview = categoryStyle(name || null);
 
   const add = async () => {
     if (!name.trim()) return;
     try {
-      await api('/categories', 'POST', { name });
+      await api('/categories', 'POST', { name, kind });
       setName('');
       reload();
     } catch (e) {
@@ -30,7 +31,9 @@ export default function Categories() {
 
   return (
     <ModalScreen title="Categories">
-      <Group title="New category" footer="The icon and colour are picked from the name, e.g. “Fuel” gets a car.">
+      <Segmented<Category['kind']> options={[{ value: 'expense', label: 'Expense' }, { value: 'income', label: 'Income' }]} value={kind} onChange={setKind} />
+
+      <Group title={kind === 'income' ? 'New income category' : 'New expense category'} footer="The icon and colour are picked from the name, e.g. “Fuel” gets a car.">
         <View style={s.row}>
           <Tile icon={preview.icon} color={name ? preview.color : colors.faint} />
           <View style={s.rowBody}>
@@ -54,7 +57,7 @@ export default function Categories() {
       {data && !categories.length ? (
         <Empty icon="pricetags-outline" title="No categories" text="Add one above." />
       ) : (
-        <Group title={`${categories.length} categories`}>
+        <Group title={`${categories.length} ${kind} categories`}>
           {categories.map((c, i) => {
             const st = categoryStyle(c.name);
             return (

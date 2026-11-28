@@ -9,8 +9,9 @@ const COLLAPSED = 5; // two rows of 4 = 5 categories + "Other" + "New" + "more" 
 
 // Category grid that stays two rows tall however many categories exist.
 // Order: your categories, then "Other", "New" and the more/less arrow at the end.
-export function CategoryPicker({ categories, value, onChange, onCreated }: {
+export function CategoryPicker({ categories: allCategories, kind, value, onChange, onCreated }: {
   categories: Category[];
+  kind: Category['kind']; // shows only this list (expense or income); new ones are added to it
   value: number | null;
   onChange: (id: number | null) => void;
   onCreated: (c: Category) => void;
@@ -21,6 +22,7 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
   const [query, setQuery] = useState('');
 
   // Expanded, a search box filters the grid; picking a category folds it back (the pick stays in view).
+  const categories = allCategories.filter((c) => c.kind === kind);
   const q = expanded ? query.trim().toLowerCase() : '';
   const match = (c: Category) => !q || c.name.toLowerCase().includes(q);
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
@@ -43,7 +45,7 @@ export function CategoryPicker({ categories, value, onChange, onCreated }: {
   const create = async () => {
     if (!name.trim()) return;
     try {
-      const c = await api<Category>('/categories', 'POST', { name });
+      const c = await api<Category>('/categories', 'POST', { name, kind });
       onCreated(c);
       pick(c.id);
       setName('');

@@ -45,9 +45,9 @@ function summarize(entries: Entry[]) {
     income, spent, saved: income - spent,
     expense: breakdown(expenses, (e) => e.category ?? (e.person ? 'Sent to people' : 'Uncategorized'),
       (l) => (l === 'Sent to people' ? { icon: 'paper-plane', color: colors.violet } : categoryStyle(l))),
-    // Where money came from: the person who sent it, else its note (Salary, Rapido…).
-    income_: breakdown(incomes, (e) => e.person ?? e.category ?? e.note ?? 'Other',
-      (l, e) => (e.person === l ? { icon: 'person', color: colors.violet }
+    // Where money came from: its income category, with money from people grouped together (opens per person).
+    income_: breakdown(incomes, (e) => e.category ?? (e.person ? 'From people' : 'Uncategorized'),
+      (l) => (l === 'From people' ? { icon: 'people', color: colors.violet }
         : /^(other|uncategorized)$/i.test(l) ? { icon: 'arrow-down', color: colors.green } : categoryStyle(l))),
     biggest: [...expenses].sort((a, b) => b.amount - a.amount).slice(0, 3),
   };
@@ -282,8 +282,9 @@ export default function Insights() {
 
 // One entry inside an opened category, on a thin timeline under the category's icon. Tap to edit it.
 function MiniEntry({ e, color, first, last }: { e: Entry; color: string; first: boolean; last: boolean }) {
-  const title = e.note ?? (e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.category ?? 'No note');
-  const when = `${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`;
+  // Money to/from a person is titled by the person; otherwise the note says what it was.
+  const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.note ?? e.category ?? 'No note';
+  const when = [`${Number(e.date.slice(8))} ${monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3)}`, e.account, e.person && e.note].filter(Boolean).join(' · ');
   const line = (show: boolean) => <View style={{ flex: 1, width: 2, backgroundColor: show ? color + '40' : 'transparent' }} />;
   return (
     <Pressable
@@ -298,7 +299,7 @@ function MiniEntry({ e, color, first, last }: { e: Entry; color: string; first: 
       <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 12, paddingVertical: 9 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: colors.text, fontSize: 14.5, fontWeight: '500' }} numberOfLines={1}>{title}</Text>
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{when} · {e.account}</Text>
+          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{when}</Text>
         </View>
         <Money value={e.amount} size={14} color={e.type === 'income' ? colors.green : colors.muted} />
       </View>

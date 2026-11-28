@@ -5,7 +5,7 @@ const TOKEN_KEY = 'session_token';
 
 export type EntryType = 'expense' | 'income' | 'transfer' | 'lend' | 'repay';
 export type Account = { id: number; name: string; balance: number; opening_balance: number };
-export type Category = { id: number; name: string };
+export type Category = { id: number; name: string; kind: 'expense' | 'income' };
 export type Person = { id: number; name: string; owes: number; lent: number; sent: number; entries: number };
 export type Summary = { accounts: Account[]; people: Person[]; categories: Category[] };
 export type Entry = {

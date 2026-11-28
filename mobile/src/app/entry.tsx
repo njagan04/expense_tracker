@@ -51,7 +51,9 @@ export default function EntryScreen() {
   const needsPerson = type === 'lend' || type === 'repay';
   // Repayments can only come from people who owe you; everything else can use anyone.
   const suggestions = (summary?.people ?? []).filter((p) => type !== 'repay' || p.owes > 0);
-  const hasCategory = type === 'expense'; // income (salary etc.) has no category
+  // Expense and income each have their own category list; a category only counts if it matches the type.
+  const hasCategory = type === 'expense' || type === 'income';
+  const categoryOk = hasCategory && summary?.categories.some((c) => c.id === categoryId && c.kind === type);
   const amountColor = type === 'income' || type === 'repay' ? colors.green : colors.text;
 
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -74,7 +76,7 @@ export default function EntryScreen() {
       const body = {
         date, type, amount: n, account_id: accountId,
         to_account_id: type === 'transfer' ? toAccountId : null,
-        category_id: hasCategory ? categoryId : null,
+        category_id: categoryOk ? categoryId : null,
         person: type === 'transfer' ? null : person.trim() || null,
         note,
       };
@@ -134,8 +136,10 @@ export default function EntryScreen() {
 
       {hasCategory && summary && (
         <CategoryPicker
+          key={type}
           categories={summary.categories}
-          value={categoryId}
+          kind={type as 'expense' | 'income'}
+          value={categoryOk ? categoryId : null}
           onChange={setCategoryId}
           onCreated={(c) => setSummary({ ...summary, categories: [...summary.categories, c] })}
         />
