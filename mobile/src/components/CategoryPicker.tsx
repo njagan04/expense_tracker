@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { BackHandler, Pressable, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, type Category } from '../lib/api';
 import { categoryStyle, colors, showError, type IconName } from '../lib/util';
@@ -32,6 +32,12 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
   // Which category's subcategories are showing (an entry saved with a subcategory opens there).
   const [drill, setDrill] = useState<number | null>(() => allCategories.find((c) => c.id === value)?.parent_id ?? null);
   const open = (id: number) => { onChange(id); setDrill(id); setExpanded(false); setQuery(''); setAdding(false); };
+  // While inside a category, the phone's Back button returns to the main categories instead of closing the entry.
+  useEffect(() => {
+    if (drill == null) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setDrill(null); setAdding(false); return true; });
+    return () => sub.remove();
+  }, [drill]);
   const q = expanded ? query.trim().toLowerCase() : '';
   const match = (c: Category) => !q || [c, ...subsOf(c.id)].some((x) => x.name.toLowerCase().includes(q));
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
