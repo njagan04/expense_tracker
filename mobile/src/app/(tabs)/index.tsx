@@ -59,8 +59,8 @@ export default function Home() {
       }
       right={<IconButton icon="settings-outline" onPress={() => router.push('/settings')} />}
     >
-      {/* Balance card, styled like a physical bank card. */}
-      <View style={{ borderRadius: 28, overflow: 'hidden' }}>
+      {/* Balance card, styled like a physical bank card. Tap it for this month's Insights. */}
+      <Pressable onPress={() => router.navigate({ pathname: '/insights', params: { reset: String(Date.now()) } })} style={({ pressed }) => [{ borderRadius: 28, overflow: 'hidden' }, pressed && { opacity: 0.92 }]}>
         <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 22 }}>
           {/* Faint rings in the corner, like the print on a card. */}
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
@@ -84,7 +84,7 @@ export default function Home() {
             <Flow icon="arrow-down" label="Received" value={sum('income')} />
           </View>
         </LinearGradient>
-      </View>
+      </Pressable>
 
       {/* Quick actions in one bar. */}
       <View style={[s.card, { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 14 }]}>

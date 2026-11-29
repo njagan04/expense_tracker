@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LayoutAnimation, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { api, type Entry, type Summary } from '../../lib/api';
 import { accountColor, categoryStyle, colors, inr, monthKey, monthLabel, topCategory, type IconName } from '../../lib/util';
 import { Donut, type Slice } from '../../components/Donut';
@@ -59,6 +59,12 @@ export default function Insights() {
   const [account, setAccount] = useState(0); // 0 = all accounts
   const [kind, setKind] = useState<Kind>('expense');
   const [open, setOpen] = useState<string | null>(null); // opened category ('Rest' = the grey slice)
+  // Opened from the Home balance card: start on this month, all accounts.
+  const { reset: resetKey } = useLocalSearchParams<{ reset?: string }>();
+  useEffect(() => {
+    if (!resetKey) return;
+    setMode('month'); setCursor(new Date()); setAccount(0); setKind('expense'); setOpen(null);
+  }, [resetKey]);
   // ponytail: loads every entry and totals on the phone; fine for a personal tracker, move to SQL if it reaches many thousands.
   const { data, refreshing, reload } = useFocusData(() =>
     Promise.all([api<{ entries: Entry[] }>('/entries'), api<Summary>('/summary')]).then(([r, sm]) => ({ entries: r.entries, accounts: sm.accounts })),

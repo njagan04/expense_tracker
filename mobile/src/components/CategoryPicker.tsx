@@ -29,13 +29,17 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
   const selTop = all.find((c) => c.id === value)?.parent_id ?? value;
   // Which category's subcategories are showing (an entry saved with a subcategory opens there).
   const [drill, setDrill] = useState<number | null>(() => allCategories.find((c) => c.id === value)?.parent_id ?? null);
-  const open = (id: number) => { onChange(id); setDrill(id); setExpanded(false); setQuery(''); };
+  // Back is caught only after you tapped into a category yourself; a saved entry that opens inside
+  // its category still closes with one Back.
+  const [tapped, setTapped] = useState(false);
+  const open = (id: number) => { onChange(id); setDrill(id); setTapped(true); setExpanded(false); setQuery(''); };
+  const leave = () => { setDrill(null); setTapped(false); };
   // While inside a category, the phone's Back button returns to the main categories instead of closing the entry.
   useEffect(() => {
-    if (drill == null) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setDrill(null); return true; });
+    if (drill == null || !tapped) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { leave(); return true; });
     return () => sub.remove();
-  }, [drill]);
+  }, [drill, tapped]);
   const q = expanded ? query.trim().toLowerCase() : '';
   const match = (c: Category) => !q || [c, ...subsOf(c.id)].some((x) => x.name.toLowerCase().includes(q));
   const other = categories.find((c) => /^others?$/i.test(c.name.trim()));
@@ -64,7 +68,7 @@ export function CategoryPicker({ categories: allCategories, kind, value, onChang
     return (
       <Group title={`Category · ${parent.name}`}>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', padding: 8 }}>
-          <Cell label="Back" onPress={() => setDrill(null)}>
+          <Cell label="Back" onPress={leave}>
             <Ghost icon="chevron-back" />
           </Cell>
           {[parent, ...subsOf(parent.id)].map((c) => {
