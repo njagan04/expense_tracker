@@ -367,8 +367,8 @@ function Entries({ list, tint }: { list: Entry[]; tint: string }) {
 
 // One entry. Tap to edit it.
 function MiniEntry({ e, tint, divider }: { e: Entry; tint: string; divider: boolean }) {
-  // Money to/from a person is titled by the person; otherwise the note says what it was.
-  const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.note ?? e.category ?? 'No note';
+  // Name of the entry (the person for money to/from someone, else its (sub)category), with its note under it.
+  const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.category ?? 'Entry';
   const month = monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3).toUpperCase();
   return (
     <Pressable
@@ -382,9 +382,12 @@ function MiniEntry({ e, tint, divider }: { e: Entry; tint: string; divider: bool
       <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }, divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }]}>
         <View style={{ flex: 1, paddingVertical: 2 }}>
           <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>{title}</Text>
-          <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{[e.account, e.person && e.note].filter(Boolean).join(' · ')}</Text>
+          {!!e.note && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={2}>{e.note}</Text>}
         </View>
-        <Money value={e.amount} size={14} color={colors.text} />
+        <View style={{ alignItems: 'flex-end', paddingVertical: 2 }}>
+          <Money value={e.amount} size={14} color={colors.text} />
+          <Text style={{ color: colors.muted, fontSize: 11.5, marginTop: 2 }} numberOfLines={1}>{e.account}</Text>
+        </View>
       </View>
     </Pressable>
   );
