@@ -59,8 +59,8 @@ export default function Home() {
       }
       right={<IconButton icon="settings-outline" onPress={() => router.push('/settings')} />}
     >
-      {/* Balance card, styled like a physical bank card. Tap it for this month's Insights. */}
-      <Pressable onPress={() => router.navigate({ pathname: '/insights', params: { reset: String(Date.now()) } })} style={({ pressed }) => [{ borderRadius: 28, overflow: 'hidden' }, pressed && { opacity: 0.92 }]}>
+      {/* Balance card, styled like a physical bank card. */}
+      <View style={{ borderRadius: 28, overflow: 'hidden' }}>
         <LinearGradient colors={heroGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ padding: 22 }}>
           {/* Faint rings in the corner, like the print on a card. */}
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
@@ -84,7 +84,7 @@ export default function Home() {
             <Flow icon="arrow-down" label="Received" value={sum('income')} />
           </View>
         </LinearGradient>
-      </Pressable>
+      </View>
 
       {/* Quick actions in one bar. */}
       <View style={[s.card, { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 10, paddingVertical: 14 }]}>
@@ -98,7 +98,7 @@ export default function Home() {
         ))}
       </View>
 
-      {/* Accounts as a grid of tiles; tap one to see its history. */}
+      {/* Accounts as a grid of tiles. */}
       <View style={{ gap: 10 }}>
         <Text style={[s.groupTitle, { paddingHorizontal: 4 }]}>Accounts</Text>
         {data && !accounts.length ? (
@@ -110,7 +110,7 @@ export default function Home() {
             {accounts.map((a) => {
               const c = accountColor(a.id);
               return (
-                <Tap key={a.id} onPress={() => router.navigate({ pathname: '/history', params: { account: String(a.id) } })} outerStyle={{ flexBasis: '47%', flexGrow: 1 }} style={[s.card, { padding: 16, gap: 14 }]}>
+                <View key={a.id} style={[s.card, { flexBasis: '47%', flexGrow: 1, padding: 16, gap: 14 }]}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: c + '26', alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ color: c, fontWeight: '800', fontSize: 15 }}>{a.name[0]?.toUpperCase()}</Text>
@@ -122,7 +122,7 @@ export default function Home() {
                   </View>
                   {/* Accent line in the account's colour. */}
                   <View style={{ height: 3, borderRadius: 2, backgroundColor: c, opacity: 0.55, width: 28 }} />
-                </Tap>
+                </View>
               );
             })}
           </View>
