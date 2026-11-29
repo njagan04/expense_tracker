@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, AppState, Easing, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle } from 'react-native-svg';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { api, userName, type Entry, type EntryType, type Summary } from '../../lib/api';
+import { api, getSyncState, onSyncState, sync, userName, type Entry, type EntryType, type Summary, type SyncState } from '../../lib/api';
 import { accountColor, colors, greeting, heroGradient, monthKey, monthLabel, TYPE_STYLE, type IconName } from '../../lib/util';
 import { Avatar } from '../../components/PersonPicker';
 import { CountUp, Empty, EntryRow, Group, HiddenAmount, IconButton, Money, Row, Screen, s, Tap, TextAction, useFocusData } from '../../components/ui';
@@ -57,7 +57,12 @@ export default function Home() {
           <Text style={{ color: '#fff', fontSize: 19, fontWeight: '800' }}>{userName()[0]?.toUpperCase()}</Text>
         </LinearGradient>
       }
-      right={<IconButton icon="settings-outline" onPress={() => router.push('/settings')} />}
+      right={
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <SyncButton onDone={reload} />
+          <IconButton icon="settings-outline" onPress={() => router.push('/settings')} />
+        </View>
+      }
     >
       {/* Balance card, styled like a physical bank card. */}
       <View style={{ borderRadius: 28, overflow: 'hidden' }}>
@@ -169,5 +174,44 @@ function Flow({ icon, label, value }: { icon: 'arrow-up' | 'arrow-down'; label: 
         <Money value={value} size={16} color="#fff" />
       </View>
     </View>
+  );
+}
+
+// Next to Settings: is everything in the database? Spins while uploading; a crossed-out cloud while
+// changes made offline are still only on this phone. Tap to upload now and refresh.
+function SyncButton({ onDone }: { onDone: () => void }) {
+  const [state, setState] = useState<SyncState>(getSyncState());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onSyncState(setState), []);
+  const spin = useRef(new Animated.Value(0)).current;
+  const spinning = busy || state === 'syncing';
+  useEffect(() => {
+    if (!spinning) return;
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 900, easing: Easing.linear, useNativeDriver: true }));
+    loop.start();
+    return () => { loop.stop(); spin.setValue(0); };
+  }, [spinning]);
+
+  const press = async () => {
+    if (busy) return;
+    setBusy(true);
+    const started = Date.now();
+    await sync();
+    onDone();
+    // Spin for at least a moment so a quick sync is still visible.
+    setTimeout(() => setBusy(false), Math.max(0, 700 - (Date.now() - started)));
+  };
+
+  const offline = state === 'pending' && !spinning;
+  return (
+    <Pressable
+      onPress={press}
+      hitSlop={8}
+      style={({ pressed }) => [{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.glass, borderWidth: 1, borderColor: offline ? colors.red + '66' : colors.border, alignItems: 'center', justifyContent: 'center' }, pressed && { backgroundColor: colors.pressed }]}
+    >
+      <Animated.View style={{ transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+        <Ionicons name={offline ? 'cloud-offline-outline' : 'sync'} size={20} color={offline ? colors.red : spinning ? colors.accent : colors.text} />
+      </Animated.View>
+    </Pressable>
   );
 }

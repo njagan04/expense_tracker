@@ -118,8 +118,22 @@ async function send(path: string, method: string, body?: unknown) {
 }
 
 // Sends queued offline changes, oldest first. Stops at the first failure to reach the server.
+// Sync status for the Home sync button: everything in the database, uploading, or changes still only on this phone.
+export type SyncState = 'synced' | 'syncing' | 'pending';
+let syncState: SyncState = 'synced';
+const syncListeners = new Set<(s: SyncState) => void>();
+const setSyncState = (s: SyncState) => { syncState = s; syncListeners.forEach((fn) => fn(s)); };
+export const getSyncState = () => syncState;
+export const onSyncState = (fn: (s: SyncState) => void) => { syncListeners.add(fn); return () => { syncListeners.delete(fn); }; };
+
 let syncing: Promise<void> | null = null;
-export const sync = () => (syncing ??= flush().finally(() => (syncing = null)));
+export const sync = () => (syncing ??= (async () => {
+  if ((await pending()).length) setSyncState('syncing');
+  await flush();
+})().finally(() => {
+  syncing = null;
+  setSyncState(waitingCount() ? 'pending' : 'synced');
+}));
 async function flush() {
   for (;;) {
     const [item] = await pending();
@@ -173,6 +187,7 @@ export async function api<T = any>(path: string, method = 'GET', body?: any): Pr
     // Offline entry change: show it right away, send it later.
     const tid = method === 'POST' ? tempId() : undefined;
     await editQueue((q) => [...q, { method, path, body, tempId: tid }]);
+    setSyncState('pending');
     await applyLocally(method, path, body, tid ?? id);
     return (method === 'POST' ? { id: tid } : null) as T;
   }

@@ -23,6 +23,7 @@ export default function RootLayout() {
     Promise.all([loadToken(), getPref('lock')]).then(([t, lock]) => {
       setLocked(lock);
       setState(t ? 'loggedIn' : 'loggedOut');
+      if (t) sync(); // upload anything left from last time; also sets the sync button's state
     });
     // Re-lock whenever the app goes to the background (if the lock is on).
     const sub = AppState.addEventListener('change', (s) => {
