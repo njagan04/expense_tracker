@@ -38,8 +38,6 @@ export default function Settings() {
 
   return (
     <ModalScreen title="Settings">
-      {announcement.msg && !announcement.closed && <AnnouncementCard msg={announcement.msg} onClose={announcement.close} />}
-
       <View style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
         <LinearGradient colors={heroGradient} style={{ width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="wallet" size={28} color={colors.onAccent} />
@@ -82,6 +80,8 @@ export default function Settings() {
         <Row icon="key" color={colors.yellow} label="Change password" onPress={() => router.push('/password')} />
         <Row icon="lock-closed" color={colors.blue} label="Encryption" value="AES-256" last />
       </Group>
+
+      {announcement.msg && <AnnouncementCard msg={announcement.msg} />}
 
       <CardAction label="Log out" onPress={confirmLogout} danger />
 
