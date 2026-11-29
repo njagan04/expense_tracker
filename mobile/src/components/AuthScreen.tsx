@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, AppState, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -18,7 +18,13 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
   const [password, setPassword] = useState('');
   const [signup, setSignup] = useState(false);
   const [form, setForm] = useState({ username: '', name: '', code: '' });
-  const set = (k: keyof typeof form) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+  // Fields the server rejected: drawn with a red border (and the form shakes) instead of an error text.
+  type FieldName = 'username' | 'password' | 'name' | 'code';
+  const [bad, setBad] = useState<FieldName[]>([]);
+  const ok = (k: FieldName) => setBad((b) => b.filter((x) => x !== k));
+  const set = (k: keyof typeof form) => (v: string) => { ok(k); setForm((f) => ({ ...f, [k]: v })); };
+  const shake = useRef(new Animated.Value(0)).current;
+  const nudge = () => Animated.sequence([10, -10, 7, -7, 3, 0].map((x) => Animated.timing(shake, { toValue: x, duration: 50, useNativeDriver: true }))).start();
   const [show, setShow] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,7 +68,16 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
       else await login('/login', { username: mode === 'unlock' ? lastUsername() : form.username, password });
       onDone();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      // Mistakes in what was typed light up the field; anything else (no internet, too many tries) stays as text.
+      const fields: FieldName[] =
+        /wrong (username or )?password/i.test(msg) ? (mode === 'unlock' ? ['password'] : ['username', 'password'])
+        : /invite code/i.test(msg) ? ['code']
+        : /username/i.test(msg) ? ['username']
+        : /password must/i.test(msg) ? ['password']
+        : /name must/i.test(msg) ? ['name']
+        : [];
+      if (fields.length) { setBad(fields); nudge(); } else setError(msg);
       setBusy(false);
     }
   };
@@ -95,10 +110,11 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
         </View>
       ) : (
         <View style={{ gap: 14 }}>
-          {signup && <Field icon="happy-outline" placeholder="Your name" value={form.name} onChangeText={set('name')} autoCapitalize="words" />}
-          {mode === 'login' && <Field icon="person-outline" placeholder="Username" value={form.username} onChangeText={set('username')} autoFocus />}
-          <View style={styles.field}>
-            <Ionicons name="lock-closed" size={18} color={colors.muted} />
+          <Animated.View style={{ gap: 14, transform: [{ translateX: shake }] }}>
+          {signup && <Field bad={bad.includes('name')} icon="happy-outline" placeholder="Your name" value={form.name} onChangeText={set('name')} autoCapitalize="words" />}
+          {mode === 'login' && <Field bad={bad.includes('username')} icon="person-outline" placeholder="Username" value={form.username} onChangeText={set('username')} autoFocus />}
+          <View style={[styles.field, bad.includes('password') && styles.fieldBad]}>
+            <Ionicons name="lock-closed" size={18} color={bad.includes('password') ? colors.red : colors.muted} />
             <TextInput
               style={styles.input}
               placeholder={signup ? 'Password (min 8 characters)' : 'Password'}
@@ -108,7 +124,7 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
               autoCorrect={false}
               autoFocus={mode === 'unlock'}
               value={password}
-              onChangeText={setPassword}
+              onChangeText={(v) => { ok('password'); setPassword(v); }}
               onSubmitEditing={submit}
               returnKeyType="go"
             />
@@ -116,7 +132,8 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
               <Ionicons name={show ? 'eye-off' : 'eye'} size={20} color={colors.muted} />
             </Pressable>
           </View>
-          {signup && <Field icon="key-outline" placeholder="Invite code" value={form.code} onChangeText={set('code')} />}
+          {signup && <Field bad={bad.includes('code')} icon="key-outline" placeholder="Invite code" value={form.code} onChangeText={set('code')} />}
+          </Animated.View>
           {!!error && <Text style={styles.error}>{error}</Text>}
           {busy ? <ActivityIndicator color={colors.accent} style={{ padding: 15 }} /> : <Button label={signup ? 'Create account' : 'Continue'} onPress={submit} disabled={!filled} />}
           {mode === 'unlock' && biometricReady && (
@@ -127,7 +144,7 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
             </>
           )}
           {mode === 'login' && (
-            <Pressable onPress={() => { setError(''); setSignup((v) => !v); }} style={({ pressed }) => [styles.switchRow, pressed && { opacity: 0.6 }]} hitSlop={12}>
+            <Pressable onPress={() => { setError(''); setBad([]); setSignup((v) => !v); }} style={({ pressed }) => [styles.switchRow, pressed && { opacity: 0.6 }]} hitSlop={12}>
               <Text style={styles.link}>{signup ? 'I already have an account' : 'Create an account'}</Text>
             </Pressable>
           )}
@@ -139,10 +156,10 @@ export default function AuthScreen({ mode, onDone }: { mode: 'login' | 'unlock';
   );
 }
 
-function Field({ icon, ...props }: { icon: React.ComponentProps<typeof Ionicons>['name'] } & React.ComponentProps<typeof TextInput>) {
+function Field({ icon, bad, ...props }: { icon: React.ComponentProps<typeof Ionicons>['name']; bad?: boolean } & React.ComponentProps<typeof TextInput>) {
   return (
-    <View style={styles.field}>
-      <Ionicons name={icon} size={18} color={colors.muted} />
+    <View style={[styles.field, bad && styles.fieldBad]}>
+      <Ionicons name={icon} size={18} color={bad ? colors.red : colors.muted} />
       <TextInput style={styles.input} placeholderTextColor={colors.muted} autoCapitalize="none" autoCorrect={false} {...props} />
     </View>
   );
@@ -154,6 +171,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 27, fontWeight: '800', color: colors.text, textAlign: 'center', marginTop: 18, letterSpacing: -0.5 },
   subtitle: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 6, marginBottom: 28 },
   field: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.glass, borderWidth: 1, borderColor: colors.border, borderRadius: 18, paddingHorizontal: 16 },
+  fieldBad: { borderColor: colors.red, borderWidth: 1.5, backgroundColor: 'rgba(255,93,108,0.08)' },
   input: { flex: 1, fontSize: 17, color: colors.text, paddingVertical: 15 },
   error: { color: colors.red, textAlign: 'center', fontSize: 14 },
   link: { color: colors.accent, fontSize: 15.5, fontWeight: '600' },
