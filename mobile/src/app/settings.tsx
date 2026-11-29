@@ -7,6 +7,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { api, signOut, userName, waitingCount, type Summary } from '../lib/api';
 import { accountColor, colors, heroGradient, inr } from '../lib/util';
 import { CardAction, Group, ModalScreen, Row, s, useFocusData } from '../components/ui';
+import { AnnouncementCard, useAnnouncement } from '../components/Announcement';
 import { getPref, setPref, type Pref } from '../lib/prefs';
 
 // A saved on/off setting shown as a switch.
@@ -25,6 +26,9 @@ export default function Settings() {
   const accounts = data?.accounts ?? [];
   const [cranes, setCranes] = usePref('cranes');
   const [lock, setLock] = usePref('lock');
+  // Message from the app owner: shown here; opening Settings clears the dot on Home.
+  const announcement = useAnnouncement();
+  useEffect(() => { announcement.markRead(); }, [announcement.msg?.id]);
 
   const confirmLogout = () =>
     Alert.alert('Log out?', waitingCount() ? 'Some changes made offline have not uploaded yet and will be lost.' : 'You will need your password to log in again.', [
@@ -34,6 +38,8 @@ export default function Settings() {
 
   return (
     <ModalScreen title="Settings">
+      {announcement.msg && !announcement.closed && <AnnouncementCard msg={announcement.msg} onClose={announcement.close} />}
+
       <View style={[s.card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
         <LinearGradient colors={heroGradient} style={{ width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center' }}>
           <Ionicons name="wallet" size={28} color={colors.onAccent} />

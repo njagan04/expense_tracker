@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { api, getSyncState, onSyncState, sync, userName, type Entry, type EntryType, type Summary, type SyncState } from '../../lib/api';
 import { accountColor, colors, greeting, heroGradient, monthKey, monthLabel, TYPE_STYLE, type IconName } from '../../lib/util';
 import { Avatar } from '../../components/PersonPicker';
+import { Dot, useAnnouncement } from '../../components/Announcement';
 import { CountUp, Empty, EntryRow, Group, HiddenAmount, IconButton, Money, Row, Screen, s, Tap, TextAction, useFocusData } from '../../components/ui';
 
 const QUICK: { type: EntryType; label: string; icon: IconName }[] = [
@@ -36,6 +37,7 @@ export default function Home() {
   const toggleHidden = () => setHidden((h) => !h);
 
 
+  const announcement = useAnnouncement(); // red dot on Settings while there's an unread message
   const accounts = data?.summary.accounts ?? [];
   const entries = data?.entries ?? [];
   const total = accounts.reduce((t, a) => t + a.balance, 0);
@@ -60,7 +62,10 @@ export default function Home() {
       right={
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <SyncButton onDone={reload} />
-          <IconButton icon="settings-outline" onPress={() => router.push('/settings')} />
+          <View>
+            <IconButton icon="settings-outline" onPress={() => router.push('/settings')} />
+            {announcement.unread && <Dot />}
+          </View>
         </View>
       }
     >
