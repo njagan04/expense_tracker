@@ -6,6 +6,7 @@
     "build": "next build",
     "start": "next start",
     "migrate": "node --env-file=.env scripts/migrate.ts",
+    "announce": "node --env-file=.env scripts/announce.ts",
     "setup": "node scripts/setup.ts",
     "test": "node --test lib/*.test.ts"
   },

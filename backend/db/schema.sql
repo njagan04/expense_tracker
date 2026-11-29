@@ -92,3 +92,16 @@ create table if not exists login_attempts (
 -- Entries made offline carry an id from the phone; a retried upload of the same entry is saved once.
 alter table entries add column if not exists client_id text;
 create unique index if not exists entries_user_client on entries (user_id, client_id);
+
+-- Messages shown once as a popup in everyone's app (e.g. "v1.3 is out"). Sent with: npm run announce
+-- below_version: only apps older than this version see it (so updated phones skip an "update now" note).
+create table if not exists announcements (
+  id serial primary key,
+  title text not null,
+  body text not null,
+  link text,
+  link_label text,
+  below_version text,
+  active boolean not null default true,
+  created_at timestamptz not null default now()
+);
