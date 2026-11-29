@@ -237,7 +237,8 @@ export function EntryRow({ e, last, showDate }: { e: Entry; last?: boolean; show
     : p && !e.category ? (e.type === 'expense' ? `Sent to ${p}` : `Received from ${p}`)
     : p ? `${categoryLabel(e)} · ${p}`
     : categoryLabel(e) ?? e.note ?? TYPE_LABEL[e.type];
-  const sub = [showDate && dayLabel(e.date), e.type !== 'transfer' && e.account, e.note !== title && e.note].filter(Boolean).join(' · ');
+  // Left: name, with the note (and the date where asked) under it. Right: amount, with the bank under it.
+  const sub = [showDate && dayLabel(e.date), e.note !== title && e.note].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={() => router.push({ pathname: '/entry', params: { entry: JSON.stringify(e) } })}
@@ -247,9 +248,12 @@ export function EntryRow({ e, last, showDate }: { e: Entry; last?: boolean; show
       <View style={[s.rowBody, !last && s.rowSeparator]}>
         <View style={{ flex: 1 }}>
           <Text style={[s.rowLabel, { fontWeight: '600' }]} numberOfLines={1}>{title}</Text>
-          {!!sub && <Text style={s.rowSub} numberOfLines={1}>{sub}</Text>}
+          {!!sub && <Text style={s.rowSub} numberOfLines={2}>{sub}</Text>}
         </View>
-        <Money value={e.amount} size={15.5} color={dir > 0 ? colors.green : dir < 0 ? colors.red : colors.text} />
+        <View style={{ alignItems: 'flex-end' }}>
+          <Money value={e.amount} size={15.5} color={dir > 0 ? colors.green : dir < 0 ? colors.red : colors.text} />
+          {e.type !== 'transfer' && <Text style={s.rowSub} numberOfLines={1}>{e.account}</Text>}
+        </View>
       </View>
     </Pressable>
   );

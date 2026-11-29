@@ -367,8 +367,11 @@ function Entries({ list, tint }: { list: Entry[]; tint: string }) {
 
 // One entry. Tap to edit it.
 function MiniEntry({ e, tint, divider }: { e: Entry; tint: string; divider: boolean }) {
-  // Name of the entry (the person for money to/from someone, else its (sub)category), with its note under it.
-  const title = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : e.category ?? 'Entry';
+  // The category is already the heading above, so each entry is titled by its note.
+  // No note: the person (for money to/from someone) or the (sub)category name.
+  const who = e.person ? (e.type === 'income' ? `From ${e.person}` : `Sent to ${e.person}`) : null;
+  const title = e.note ?? who ?? e.category ?? 'Entry';
+  const detail = e.note && who; // keep the person visible when the note took the title
   const month = monthLabel(new Date(`${e.date.slice(0, 7)}-01T00:00:00`)).slice(0, 3).toUpperCase();
   return (
     <Pressable
@@ -381,8 +384,8 @@ function MiniEntry({ e, tint, divider }: { e: Entry; tint: string; divider: bool
       </View>
       <View style={[{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }, divider && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator }]}>
         <View style={{ flex: 1, paddingVertical: 2 }}>
-          <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }} numberOfLines={1}>{title}</Text>
-          {!!e.note && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={2}>{e.note}</Text>}
+          <Text style={{ color: colors.text, fontSize: 14, fontWeight: '600' }} numberOfLines={2}>{title}</Text>
+          {!!detail && <Text style={{ color: colors.muted, fontSize: 12, marginTop: 2 }} numberOfLines={1}>{detail}</Text>}
         </View>
         <View style={{ alignItems: 'flex-end', paddingVertical: 2 }}>
           <Money value={e.amount} size={14} color={colors.text} />
