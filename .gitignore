@@ -6,3 +6,7 @@ next-env.d.ts
 .env
 ui-backup-*.tar
 .claude/
+
+# Exports from other apps (personal data): never commit
+*.xlsx
+*.csv
